@@ -1,0 +1,9 @@
+node_modules/
+dist/
+out/
+coverage/
+.env
+.env.local
+docs/*HANDOFF*.md
+*.log
+.DS_Store

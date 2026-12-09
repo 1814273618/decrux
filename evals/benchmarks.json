@@ -1,0 +1,98 @@
+[
+  {
+    "id": "arch-pg-queue",
+    "preset": "arch-review",
+    "language": "zh",
+    "question": "12人研发团队的 SaaS 后端，目前单体服务 + PostgreSQL + Redis BullMQ，日均异步任务约 300 万条（峰值 200 jobs/s），是否应该把 BullMQ 迁移到 PostgreSQL SKIP LOCKED 任务队列以减少一个中间件运维负担？",
+    "positionA": "迁移到 PostgreSQL SKIP LOCKED 队列并收敛中间件数量，前提是给出隔离与压测边界",
+    "positionB": "保留 Redis BullMQ（托管化+可观测性），论证迁入 PG 的写放大与故障域风险高于收益",
+    "maxRounds": 3
+  },
+  {
+    "id": "arch-monolith-split",
+    "preset": "arch-review",
+    "language": "zh",
+    "question": "15人团队的 B2B SaaS 目前单体后端部署顺畅，是否应该为了未来扩展性提前把用户鉴权、计费和通知拆分成 3 个微服务？",
+    "positionA": "按模块边界逐步抽离通知/计费等高异构负载服务，抢占故障隔离与独立扩缩容能力",
+    "positionB": "坚持模块化单体，直到可观测指标证明真实瓶颈与运维承载力同时达标",
+    "maxRounds": 3
+  },
+  {
+    "id": "arch-graphql-vs-rest",
+    "preset": "arch-review",
+    "language": "en",
+    "question": "Should a 25-engineer SaaS platform with web, iOS, and third-party API consumers adopt GraphQL Federation or keep typed OpenAPI REST BFFs?",
+    "positionA": "Adopt GraphQL Federation to unify multi-client schema composition and eliminate BFF DTO duplication",
+    "positionB": "Keep typed OpenAPI REST BFFs for HTTP CDN caching, predictable query cost, and simpler gateway operations",
+    "maxRounds": 3
+  },
+  {
+    "id": "redteam-jwt-revocation",
+    "preset": "code-redteam",
+    "language": "en",
+    "question": "Red-team an auth design using 15-minute stateless JWT access tokens + rotating refresh tokens stored in Redis for a multi-tenant B2B SaaS with instant SCIM offboarding requirements.",
+    "maxRounds": 3
+  },
+  {
+    "id": "redteam-webhook-billing",
+    "preset": "code-redteam",
+    "language": "zh",
+    "question": "对一个“支付回调 Webhook 异步更新订阅额度 + 定时对账补偿”的计费实现方案做红蓝对抗：如何防止重放、乱序回调、并发双扣费和部分失败状态漂移？",
+    "maxRounds": 3
+  },
+  {
+    "id": "redteam-rate-limiter",
+    "preset": "code-redteam",
+    "language": "en",
+    "question": "Red-team a distributed sliding-window rate limiter built with Redis Lua scripts and local in-memory fallback when Redis times out after 20ms.",
+    "maxRounds": 3
+  },
+  {
+    "id": "spec-rag-support",
+    "preset": "spec-critique",
+    "language": "zh",
+    "question": "评审一份 PRD：为 B2B 客服系统上线企业文档 RAG 智能问答，要求上线 30 天内把人工工单量降低 40%，且“回答必须准确、响应快、支持权限隔离”。",
+    "maxRounds": 3
+  },
+  {
+    "id": "spec-offline-sync",
+    "preset": "spec-critique",
+    "language": "en",
+    "question": "Stress-test an RFC proposing local-first CRDT offline sync for a collaborative task tracker with 50k workspaces, mobile clients, and role-based field permissions.",
+    "maxRounds": 3
+  },
+  {
+    "id": "spec-multi-region",
+    "preset": "spec-critique",
+    "language": "en",
+    "question": "Critique an RFC promising active-active multi-region writes across US-East and EU-Central with 'zero data loss, GDPR data residency, and <50ms p99 write latency'.",
+    "maxRounds": 3
+  },
+  {
+    "id": "general-build-vs-buy",
+    "preset": "general",
+    "language": "en",
+    "question": "Should a Series-A developer tools startup build its own usage-based metering & billing engine in-house or adopt a third-party billing SaaS?",
+    "positionA": "Adopt a third-party usage billing SaaS to ship pricing experiments in weeks instead of quarters",
+    "positionB": "Build a minimal in-house metering ledger over Postgres + Stripe to avoid vendor lock-in and pricing-tier margin drag",
+    "maxRounds": 3
+  },
+  {
+    "id": "general-open-core",
+    "preset": "general",
+    "language": "zh",
+    "question": "一个面向开发者的开源 CLI/引擎项目，应该采用 MIT 全开源 + 云托管增值，还是采用 BSL/AGPL 开源核心来防止大厂白嫖托管？",
+    "positionA": "采用 MIT 全开源最大化社区传播与企业采用，用云托管和企业治理能力变现",
+    "positionB": "采用 AGPL/BSL 保护核心引擎免受云厂商直接包装竞品，换取商业护城河",
+    "maxRounds": 3
+  },
+  {
+    "id": "general-ai-code-review",
+    "preset": "general",
+    "language": "en",
+    "question": "Should an engineering org make AI PR review a blocking CI check before human review, or keep it advisory-only?",
+    "positionA": "Make AI review a blocking gate for high-precision security/correctness classes to catch bugs earlier",
+    "positionB": "Keep AI review advisory-only so false positives and alert fatigue do not erode CI trust and velocity",
+    "maxRounds": 3
+  }
+]
