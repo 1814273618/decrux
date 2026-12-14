@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a protocol, CLI, MCP server, or Trace Viewer bug
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Protocol / Gate / Ledger
+        - Compiler / Trace
+        - CLI
+        - MCP Server (decrux-mcp)
+        - Local Web Trace Viewer
+        - Providers / Eval
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps / minimal trace
+      description: Command, flags, or sanitized trace.json snippet (strip API keys and private URLs).
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "Node v22.x, OS, decrux version/commit, model provider"
+    validations:
+      required: true
