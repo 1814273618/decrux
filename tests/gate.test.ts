@@ -648,8 +648,11 @@ describe('Anti-Sycophancy Gate', () => {
     expect(illegalSettlement.violations.map((v) => v.code)).toEqual([
       'SETTLEMENT_OP_FORBIDDEN',
       'SETTLEMENT_OP_FORBIDDEN',
+      'SETTLEMENT_RESPONSE_REQUIRED',
     ]);
+    expect(illegalSettlement.violations[2]?.safeTargetIds).toEqual(['CH1']);
     expect(formatGateFeedback(illegalSettlement)).toContain('[SETTLEMENT_OP_FORBIDDEN]');
+    expect(formatGateFeedback(illegalSettlement)).toContain('(targetable ledger IDs: CH1)');
 
     const validSettlement = evaluateAntiSycophancyGate(
       {
@@ -786,7 +789,9 @@ describe('Anti-Sycophancy Gate', () => {
       'HOLLOW_CONCESSION',
       'SETTLEMENT_OP_FORBIDDEN',
       'REDUNDANT_OPERATION',
+      'SETTLEMENT_RESPONSE_REQUIRED',
     ]);
+    expect(evalResult.violations[4]?.safeTargetIds).toEqual(['CH2']);
     expect(evalResult.blockedConcessions).toBe(1);
     expect(evalResult.violations.some((v) => v.code === 'PREMATURE_AGREEMENT')).toBe(false);
   });
@@ -1031,5 +1036,163 @@ describe('Anti-Sycophancy Gate', () => {
     expect(evalResult.blockedConcessions).toBe(2);
     expect(evalResult.validOperationIndices).toEqual([2]);
     expect(evalResult.rejectedOperationIndices).toEqual([0, 1]);
+  });
+
+  it('blocks empty operations in settlementMode when open challenges target the speaker and includes safeTargetIds', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Shared monolith deployments couple hotfixes across unrelated modules.',
+    });
+
+    const emptySettlement = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'No additional comments for settlement.',
+        operations: [],
+      },
+      { round: 2, agent: 'A', ledger, settlementMode: true },
+    );
+
+    expect(emptySettlement.passed).toBe(false);
+    expect(emptySettlement.violations).toEqual([
+      expect.objectContaining({
+        code: 'SETTLEMENT_RESPONSE_REQUIRED',
+        safeTargetIds: ['CH1'],
+        isBlockedConcession: false,
+      }),
+    ]);
+    const feedback = formatGateFeedback(emptySettlement);
+    expect(feedback).toContain('[SETTLEMENT_RESPONSE_REQUIRED]');
+    expect(feedback).toContain('(targetable ledger IDs: CH1)');
+    expect(feedback).not.toContain('No additional comments for settlement.');
+
+    // When the speaker has zero open challenges targeting them, empty settlement operations are allowed.
+    const noOpenForB = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'No open challenges target my claims.',
+        operations: [],
+      },
+      { round: 2, agent: 'B', ledger, settlementMode: true },
+    );
+    expect(noOpenForB.passed).toBe(true);
+    expect(noOpenForB.violations).toHaveLength(0);
+  });
+
+  it('requires addressing every open challenge in settlementMode, treats CONCEDE as closing sibling challenges, and surfaces safeTargetIds alongside forbidden ops', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.addAssert('A', 0, {
+      statement: 'Keep auth session state in Postgres with TTL pruning.',
+      assumptions: ['Session write rate stays under 500 writes/s'],
+      evidence: ['Current session write rate is 80 writes/s'],
+      confidence: 0.78,
+    });
+    // CH1 and CH2 target C1; CH3 targets C3.
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Shared monolith deployments couple hotfixes across modules.',
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'tradeoff',
+      argument: 'Monolith test suite slows independent team deploy velocity.',
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C3',
+      flawType: 'tradeoff',
+      argument: 'Session table churn amplifies Postgres WAL traffic under login bursts.',
+    });
+
+    // 1. Addressing only CH1 leaves CH2 and CH3 unaddressed -> rejected with only remaining open IDs while preserving validOperationIndices.
+    const partialSettlement = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Only addressing CH1 and skipping CH2/CH3.',
+        operations: [
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH1',
+            revisedStatement: 'Keep modular monolith with feature flags isolating hotfixes.',
+            revisedAssumptions: ['Shared Postgres schema can be partitioned by module', 'Feature flags isolate rollouts'],
+          },
+        ],
+      },
+      { round: 2, agent: 'A', ledger, settlementMode: true },
+    );
+    expect(partialSettlement.passed).toBe(false);
+    expect(partialSettlement.validOperationIndices).toEqual([0]);
+    expect(partialSettlement.rejectedOperationIndices).toEqual([]);
+    expect(partialSettlement.violations).toEqual([
+      expect.objectContaining({
+        code: 'SETTLEMENT_RESPONSE_REQUIRED',
+        safeTargetIds: ['CH2', 'CH3'],
+      }),
+    ]);
+
+    // 2. CONCEDE on C1 closes BOTH CH1 and CH2, plus REVISE on C3 closes CH3 -> passes cleanly.
+    const concedeCoversSiblings = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Conceding C1 and revising C3 cleanly.',
+        operations: [
+          {
+            op: 'CONCEDE',
+            targetClaimId: 'C1',
+            falsifierChallengeId: 'CH1',
+            whatChanged: 'Coupled hotfix blast radius falsifies keeping billing in the same deploy unit.',
+          },
+          {
+            op: 'REVISE',
+            targetClaimId: 'C3',
+            triggerChallengeId: 'CH3',
+            revisedStatement: 'Keep auth sessions in Postgres using UNLOGGED tables to avoid WAL amplification.',
+            revisedAssumptions: ['Session write rate stays under 500 writes/s', 'Session loss on failover is acceptable'],
+          },
+        ],
+      },
+      { round: 2, agent: 'A', ledger, settlementMode: true },
+    );
+    expect(concedeCoversSiblings.passed).toBe(true);
+    expect(concedeCoversSiblings.violations).toHaveLength(0);
+
+    // 3. Mixed violation ([REVISE(already-resolved CH1), CHALLENGE(forbidden)]) still reports SETTLEMENT_RESPONSE_REQUIRED with remaining open IDs.
+    ledger.applyOperation('A', 1, {
+      op: 'REVISE',
+      targetClaimId: 'C1',
+      triggerChallengeId: 'CH1',
+      revisedStatement: 'Keep modular monolith with feature flags isolating hotfixes.',
+      revisedAssumptions: ['Shared Postgres schema can be partitioned by module', 'Feature flags isolate rollouts'],
+    });
+    const mixedWithResolvedRevise = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Revising already-resolved CH1 and attempting a late challenge.',
+        operations: [
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH1',
+            revisedStatement: 'Keep modular monolith with per-module feature flags and canary rollouts.',
+            revisedAssumptions: ['Shared Postgres schema can be partitioned by module', 'Canary rollouts isolate failures'],
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Forbidden late attack during closing settlement.',
+          },
+        ],
+      },
+      { round: 2, agent: 'A', ledger, settlementMode: true },
+    );
+    expect(mixedWithResolvedRevise.passed).toBe(false);
+    expect(mixedWithResolvedRevise.violations.map((v) => v.code)).toEqual([
+      'SETTLEMENT_OP_FORBIDDEN',
+      'SETTLEMENT_RESPONSE_REQUIRED',
+    ]);
+    expect(mixedWithResolvedRevise.violations[1]?.safeTargetIds).toEqual(['CH2', 'CH3']);
   });
 });

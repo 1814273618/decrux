@@ -249,7 +249,8 @@ export type GateViolationCode =
   | 'HOLLOW_CONCESSION'
   | 'PREMATURE_AGREEMENT'
   | 'REDUNDANT_OPERATION'
-  | 'SETTLEMENT_OP_FORBIDDEN';
+  | 'SETTLEMENT_OP_FORBIDDEN'
+  | 'SETTLEMENT_RESPONSE_REQUIRED';
 
 export interface GateViolation {
   code: GateViolationCode;

@@ -403,12 +403,16 @@ export class DeliberationEngine {
       const turns: TurnTrace[] = [];
       let newAssertsInRound = 0;
       let newChallengesInRound = 0;
+      let resolvedOpsInRound = 0;
 
       for (const agent of ['A', 'B'] as const satisfies readonly AgentId[]) {
         const turn = await runAgentTurn(round, agent, false);
         for (const op of turn.appliedOperations) {
           if (op.op === 'ASSERT') newAssertsInRound++;
           if (op.op === 'CHALLENGE') newChallengesInRound++;
+          if (op.op === 'CONCEDE' || op.op === 'REVISE' || op.op === 'DEFEND') {
+            resolvedOpsInRound++;
+          }
         }
         turns.push(turn);
       }
@@ -418,6 +422,7 @@ export class DeliberationEngine {
         maxRounds,
         newAssertsInRound,
         newChallengesInRound,
+        resolvedOpsInRound,
         consecutiveStagnantRounds,
         ledger,
       });

@@ -25,6 +25,7 @@ const SAFE_GATE_CODES = new Set<GateViolation['code']>([
   'PREMATURE_AGREEMENT',
   'REDUNDANT_OPERATION',
   'SETTLEMENT_OP_FORBIDDEN',
+  'SETTLEMENT_RESPONSE_REQUIRED',
 ]);
 
 const SAFE_OPERATION_TYPES = new Set<LedgerOperation['op']>([
@@ -54,6 +55,8 @@ const GATE_FEEDBACK_BY_CODE: Record<GateViolation['code'], string> = {
     'Submit a materially new claim, challenge, defense, concession, or revision instead of repeating prior content.',
   SETTLEMENT_OP_FORBIDDEN:
     'Settlement phase forbids new ASSERT or CHALLENGE operations. Respond ONLY to your open challenges using CONCEDE, REVISE, or DEFEND.',
+  SETTLEMENT_RESPONSE_REQUIRED:
+    'Settlement phase requires explicitly addressing your remaining open challenges using CONCEDE, REVISE, or DEFEND.',
 };
 
 function safeViolationCode(code: GateViolation['code']): GateViolation['code'] | 'GATE_VIOLATION' {
@@ -573,6 +576,22 @@ export function evaluateAntiSycophancyGate(
         safeTargetIds: candidateIds,
         message: `Premature agreement blocked in Round ${round}: Agent ${opponent} has recent high-confidence unchallenged live claims (${candidateIds.join(', ')}). Include at least 1 substantive CHALLENGE before agreeing or stopping.`,
         isBlockedConcession: true,
+      });
+    }
+  }
+
+  if (settlementMode) {
+    const openForMe = ledger.getOpenChallengesTargeting(agent);
+    const unaddressedOpen = openForMe.filter(
+      (ch) => !resolvedChallengesInTurn.has(ch.id) && !concededClaimsInTurn.has(ch.targetClaimId),
+    );
+    if (unaddressedOpen.length > 0) {
+      const openIds = unaddressedOpen.map((ch) => ch.id);
+      violations.push({
+        code: 'SETTLEMENT_RESPONSE_REQUIRED',
+        safeTargetIds: openIds,
+        message: `Settlement phase requires addressing every open challenge targeting Agent ${agent} (${openIds.join(', ')}) with CONCEDE, REVISE, or DEFEND.`,
+        isBlockedConcession: false,
       });
     }
   }

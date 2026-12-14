@@ -6,6 +6,8 @@ export interface ConvergenceCheckInput {
   maxRounds: number;
   newAssertsInRound: number;
   newChallengesInRound: number;
+  /** Number of applied CONCEDE / REVISE / DEFEND operations in this round. */
+  resolvedOpsInRound?: number;
   consecutiveStagnantRounds: number;
   ledger: ClaimLedger;
 }
@@ -21,8 +23,8 @@ export interface ConvergenceDecision {
  * Convergence & Stagnation Circuit Breaker.
  *
  * Stops the deliberation early when any of these conditions hold:
- * 1. All challenges have been explicitly responded to (0 open) AND no new challenges were raised this round.
- * 2. 2 consecutive rounds produced 0 new valid ASSERTs and 0 new valid CHALLENGEs (information entropy exhausted).
+ * 1. At least one challenge exists, all challenges have been explicitly responded to (0 open), and no new ASSERT or CHALLENGE occurred this round.
+ * 2. 2 consecutive rounds produced 0 substantive ledger operations (ASSERT, CHALLENGE, CONCEDE, REVISE, DEFEND).
  * 3. Reached `maxRounds`.
  */
 export function checkConvergence(input: ConvergenceCheckInput): ConvergenceDecision {
@@ -31,15 +33,23 @@ export function checkConvergence(input: ConvergenceCheckInput): ConvergenceDecis
     maxRounds,
     newAssertsInRound,
     newChallengesInRound,
+    resolvedOpsInRound = 0,
     consecutiveStagnantRounds,
     ledger,
   } = input;
 
   const openChallenges = ledger.getOpenChallenges().length;
-  const isStagnantRound = newAssertsInRound === 0 && newChallengesInRound === 0;
+  const totalChallenges = ledger.getChallenges().length;
+  const isStagnantRound =
+    newAssertsInRound === 0 && newChallengesInRound === 0 && resolvedOpsInRound === 0;
   const nextConsecutiveStagnantRounds = isStagnantRound ? consecutiveStagnantRounds + 1 : 0;
 
-  if (openChallenges === 0 && newChallengesInRound === 0) {
+  if (
+    totalChallenges > 0 &&
+    openChallenges === 0 &&
+    newChallengesInRound === 0 &&
+    newAssertsInRound === 0
+  ) {
     return {
       shouldStop: true,
       reason: 'ALL_CHALLENGES_RESOLVED',
@@ -52,7 +62,7 @@ export function checkConvergence(input: ConvergenceCheckInput): ConvergenceDecis
     return {
       shouldStop: true,
       reason: 'STAGNATION',
-      summary: `Information entropy exhausted: ${nextConsecutiveStagnantRounds} consecutive rounds with 0 new ASSERT and 0 new CHALLENGE operations.`,
+      summary: `Information entropy exhausted: ${nextConsecutiveStagnantRounds} consecutive rounds with 0 substantive ledger operations.`,
       nextConsecutiveStagnantRounds,
     };
   }
@@ -77,6 +87,7 @@ export function checkConvergence(input: ConvergenceCheckInput): ConvergenceDecis
  *
  * Returns `CONVERGED` ONLY when:
  * - There is at least one surviving claim, AND
+ * - At least one formal challenge was raised (refusing zero-challenge false consensus), AND
  * - Zero `open` challenges remain, AND
  * - Zero `rebutted` (defended-but-unresolved) challenges remain on live claims.
  *
@@ -87,7 +98,7 @@ export function determineVerdictStatus(ledger: ClaimLedger | LedgerSnapshot): Ve
   const liveClaimIds = new Set(
     snapshot.claims.filter((c) => c.status !== 'conceded').map((c) => c.id),
   );
-  if (liveClaimIds.size === 0) {
+  if (liveClaimIds.size === 0 || snapshot.challenges.length === 0) {
     return 'UNRESOLVED_SPLIT';
   }
 
