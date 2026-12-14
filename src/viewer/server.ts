@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { analyzeDeliberation, compileDecisionMarkdown } from '../compiler/index.js';
+import { PACKAGE_VERSION } from '../version.js';
 import { discoverRuns, loadTraceFile, type DiscoveredRun } from './discovery.js';
 import { renderViewerHtml } from './html.js';
 import { buildReplayTimeline } from './replay.js';
@@ -101,7 +102,7 @@ export function createViewerServer(options: ViewerServerOptions): http.Server {
       }
 
       if (pathname === '/api/health') {
-        sendJson(res, 200, { status: 'ok', version: '0.2.0' });
+        sendJson(res, 200, { status: 'ok', version: PACKAGE_VERSION });
         return;
       }
 

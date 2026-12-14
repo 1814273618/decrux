@@ -1,3 +1,4 @@
+import { PACKAGE_VERSION } from '../version.js';
 import { VIEWER_APP_SCRIPT } from './assets/app.js';
 import { VIEWER_STYLES } from './assets/styles.js';
 
@@ -22,7 +23,7 @@ export function renderViewerHtml(): string {
       <div class="brand">
         <div class="brand-title">
           <span>decrux</span>
-          <span class="brand-tag">v0.2</span>
+          <span class="brand-tag">v${PACKAGE_VERSION}</span>
           <span class="live-badge" id="liveIndicator" style="display:none;"><span class="live-dot"></span>LIVE</span>
         </div>
         <div class="sidebar-actions">
