@@ -246,6 +246,14 @@ describe('determineVerdictStatus', () => {
     };
     expect(determineVerdictStatus(plainRebuttedSnapshot)).toBe('UNRESOLVED_SPLIT');
   });
+
+  it('returns UNRESOLVED_SPLIT when live claims exist with zero challenges (no cross-examination)', () => {
+    const ledger = createSeededLedger();
+    expect(ledger.getLiveClaims()).toHaveLength(2);
+    expect(ledger.getChallenges()).toHaveLength(0);
+    expect(determineVerdictStatus(ledger)).toBe('UNRESOLVED_SPLIT');
+    expect(determineVerdictStatus(ledger.snapshot())).toBe('UNRESOLVED_SPLIT');
+  });
 });
 
 describe('checkConvergence', () => {
@@ -415,5 +423,85 @@ describe('checkConvergence', () => {
     });
     expect(atCap.summary).toContain('3 rounds');
     expect(atCap.summary).toContain('1 open challenge(s)');
+  });
+
+  it('does not stop with ALL_CHALLENGES_RESOLVED when zero challenges have ever been raised', () => {
+    const ledger = createSeededLedger();
+
+    const round1 = checkConvergence({
+      round: 1,
+      maxRounds: 3,
+      newAssertsInRound: 0,
+      newChallengesInRound: 0,
+      consecutiveStagnantRounds: 0,
+      ledger,
+    });
+
+    expect(round1).toEqual({
+      shouldStop: false,
+      nextConsecutiveStagnantRounds: 1,
+    });
+  });
+
+  it('does not stop with ALL_CHALLENGES_RESOLVED when a new ASSERT was introduced in the same round', () => {
+    const ledger = createSeededLedger();
+    ledger.applyOperation('A', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C2',
+      flawType: 'assumption',
+      argument: 'Background email jobs tolerate a 2-second SLA rather than sub-10ms.',
+    });
+    ledger.applyOperation('B', 2, {
+      op: 'REVISE',
+      targetClaimId: 'C2',
+      triggerChallengeId: 'CH1',
+      revisedStatement: 'Redis BullMQ is only needed for sub-50ms interactive notifications.',
+      revisedAssumptions: ['Interactive notifications require sub-50ms latency'],
+    });
+    ledger.addAssert('B', 3, {
+      statement: 'Unvetted late-round claim introduced after challenges cleared.',
+      assumptions: ['Needs opponent review in next round'],
+      evidence: [],
+      confidence: 0.75,
+    });
+
+    const round3 = checkConvergence({
+      round: 3,
+      maxRounds: 4,
+      newAssertsInRound: 1,
+      newChallengesInRound: 0,
+      consecutiveStagnantRounds: 0,
+      ledger,
+    });
+
+    expect(round3).toEqual({
+      shouldStop: false,
+      nextConsecutiveStagnantRounds: 0,
+    });
+  });
+
+  it('resets consecutiveStagnantRounds when resolvedOpsInRound > 0 instead of tripping STAGNATION', () => {
+    const ledger = createSeededLedger();
+    ledger.applyOperation('A', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C2',
+      flawType: 'tradeoff',
+      argument: 'Redis Sentinel adds failover paging overhead.',
+    });
+
+    const activeResolutionRound = checkConvergence({
+      round: 3,
+      maxRounds: 5,
+      newAssertsInRound: 0,
+      newChallengesInRound: 0,
+      resolvedOpsInRound: 1,
+      consecutiveStagnantRounds: 1,
+      ledger,
+    });
+
+    expect(activeResolutionRound).toEqual({
+      shouldStop: false,
+      nextConsecutiveStagnantRounds: 0,
+    });
   });
 });

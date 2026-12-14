@@ -1651,4 +1651,521 @@ describe('DeliberationEngine', () => {
       B: positionB,
     });
   });
+
+  it('refuses to stop at Round 1 with ALL_CHALLENGES_RESOLVED or CONVERGED when both agents exhaust retries with zero challenges', async () => {
+    const providerA = new MockProvider({
+      modelName: 'mock-a',
+      structuredResponses: [
+        {
+          positionSummary: 'Keep monolith architecture for now.',
+          claims: [
+            {
+              statement: 'Keep modular monolith until clear scaling bottlenecks appear.',
+              assumptions: ['Single team owns deploy pipeline'],
+              evidence: ['Current deploy takes 3 minutes'],
+              confidence: 0.8,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1 (2 attempts, maxGateRetries=1) -> empty sycophantic turns
+        { stanceSummary: 'I agree with Agent B.', operations: [] },
+        { stanceSummary: 'Still agreeing with Agent B.', operations: [] },
+        // Round 2 (2 attempts) -> empty turns again -> triggers STAGNATION at R2
+        { stanceSummary: 'No objections to raise.', operations: [] },
+        { stanceSummary: 'No objections to raise.', operations: [] },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      modelName: 'mock-b',
+      structuredResponses: [
+        {
+          positionSummary: 'Split billing service early.',
+          claims: [
+            {
+              statement: 'Extract billing service early to narrow PCI audit scope.',
+              assumptions: ['Direct card handling exists'],
+              evidence: ['Audit covers entire deploy unit'],
+              confidence: 0.8,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1 (2 attempts)
+        { stanceSummary: 'I agree with Agent A.', operations: [] },
+        { stanceSummary: 'Still agreeing with Agent A.', operations: [] },
+        // Round 2 (2 attempts)
+        { stanceSummary: 'No objections to raise.', operations: [] },
+        { stanceSummary: 'No objections to raise.', operations: [] },
+      ],
+    });
+
+    const engine = new DeliberationEngine({
+      question: 'Should we keep a monolith or split billing early?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 3,
+      maxGateRetries: 1,
+    });
+
+    const trace = await engine.run();
+
+    expect(trace.telemetry.totalChallenges).toBe(0);
+    expect(trace.rounds).toHaveLength(2);
+    expect(trace.convergence.reason).toBe('STAGNATION');
+    expect(trace.convergence.stoppedAtRound).toBe(2);
+    expect(trace.verdictStatus).toBe('UNRESOLVED_SPLIT');
+  });
+
+  it('continues to the next round when a late-round ASSERT is introduced after open challenges clear', async () => {
+    const providerA = new MockProvider({
+      modelName: 'mock-a',
+      structuredResponses: [
+        {
+          positionSummary: 'Keep REST BFFs for predictable caching.',
+          claims: [
+            {
+              statement: 'OpenAPI REST BFFs preserve CDN edge caching on GET endpoints.',
+              assumptions: ['Read endpoints are mostly public GETs'],
+              evidence: ['CDN hit rate is 68%'],
+              confidence: 0.8,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1: challenge C2
+        {
+          stanceSummary: 'Challenge Federation gateway overhead.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'tradeoff',
+              argument: 'Schema registry and router add a new control-plane paging surface.',
+            },
+          ],
+        },
+        // Round 2: revise C1 to resolve CH2, plus challenge C2 again
+        {
+          stanceSummary: 'Scope REST caching and probe Federation auth.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C1',
+              triggerChallengeId: 'CH2',
+              revisedStatement: 'OpenAPI REST BFFs preserve CDN edge caching for anonymous GET traffic.',
+              revisedAssumptions: ['Anonymous GET reads represent a measurable traffic slice'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'edge_case',
+              argument: 'Partner API clients pinned to OpenAPI force permanent dual-stack maintenance.',
+            },
+          ],
+        },
+        // Round 3: resolve CH4 so openChallenges hits 0 before B's turn
+        {
+          stanceSummary: 'Scope BFF DTO maintenance claim.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C1',
+              triggerChallengeId: 'CH4',
+              revisedStatement: 'OpenAPI REST BFFs with shared codegen preserve CDN edge caching for anonymous GET traffic.',
+              revisedAssumptions: ['Anonymous GET reads matter', 'Shared OpenAPI codegen runs in CI'],
+            },
+          ],
+        },
+        // Round 4: A finally gets to challenge B's late-round unvetted ASSERT C3!
+        {
+          stanceSummary: 'Challenge late-round claim C3.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C3',
+              flawType: 'assumption',
+              argument: 'Persisted query registries still require build-time coordination across iOS releases.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      modelName: 'mock-b',
+      structuredResponses: [
+        {
+          positionSummary: 'Adopt GraphQL Federation for multi-client schemas.',
+          claims: [
+            {
+              statement: 'GraphQL Federation eliminates duplicate DTO maintenance across clients.',
+              assumptions: ['Teams own domain subgraphs'],
+              evidence: ['Three client apps share user/account models'],
+              confidence: 0.78,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1: resolve CH1, challenge C1 (CH2)
+        {
+          stanceSummary: 'Acknowledge router ops and challenge REST caching.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH1',
+              revisedStatement: 'GraphQL Federation reduces DTO duplication once a named platform owner operates the router.',
+              revisedAssumptions: ['Teams own domain subgraphs', 'A platform owner runs the router'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'assumption',
+              argument: 'Authenticated per-user endpoints cannot be edge-cached under REST either.',
+            },
+          ],
+        },
+        // Round 2: resolve CH3, challenge C1 (CH4)
+        {
+          stanceSummary: 'Keep partners on REST and challenge BFF DTO drift.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH3',
+              revisedStatement: 'GraphQL Federation serves first-party clients while partners stay on frozen REST.',
+              revisedAssumptions: ['Partners stay on frozen REST', 'A platform owner runs the router'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'tradeoff',
+              argument: 'Without shared codegen, per-client BFFs fork DTO definitions across repos.',
+            },
+          ],
+        },
+        // Round 3: openChallenges is now 0! B sneaks in a new ASSERT (confidence 0.75) with 0 challenges.
+        {
+          stanceSummary: 'Adding a new claim about persisted query allowlists.',
+          operations: [
+            {
+              op: 'ASSERT',
+              statement: 'Persisted query allowlists bound federated query cost without extra client friction.',
+              assumptions: ['Clients adopt persisted operation manifests'],
+              evidence: [],
+              confidence: 0.75,
+            },
+          ],
+        },
+        // Round 4: resolve CH5 on C3 cleanly
+        {
+          stanceSummary: 'Revise C3 with iOS release window caveat.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C3',
+              triggerChallengeId: 'CH5',
+              revisedStatement: 'Persisted query allowlists bound cost once old iOS build manifests are retained through deprecation.',
+              revisedAssumptions: ['Manifest registry retains 3-4 live iOS versions'],
+            },
+          ],
+        },
+      ],
+    });
+
+    const engine = new DeliberationEngine({
+      question: 'GraphQL Federation or typed OpenAPI REST BFFs?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 4,
+      settlementPhase: false,
+    });
+
+    const trace = await engine.run();
+
+    // Must NOT stop at Round 3; must advance to Round 4 so Agent A vets C3.
+    expect(trace.rounds).toHaveLength(4);
+    expect(trace.rounds[3]?.newChallenges).toBe(1);
+    expect(trace.finalLedger.challenges.some((ch) => ch.targetClaimId === 'C3')).toBe(true);
+    expect(trace.convergence.reason).toBe('MAX_ROUNDS_REACHED');
+    expect(trace.verdictStatus).toBe('CONVERGED');
+  });
+
+  it('does not trip STAGNATION or skip Settlement while rounds actively resolve open challenges via REVISE/DEFEND', async () => {
+    const providerA = new MockProvider({
+      modelName: 'mock-a',
+      structuredResponses: [
+        {
+          positionSummary: 'Migrate job queue to Postgres SKIP LOCKED.',
+          claims: [
+            {
+              statement: 'Postgres SKIP LOCKED removes Redis operations for 200 jobs/s.',
+              assumptions: ['Primary DB has headroom'],
+              evidence: ['Current volume is 3M jobs/day'],
+              confidence: 0.78,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1: raise CH1 and CH2 against C2
+        {
+          stanceSummary: 'Probe Redis failover and memory assumptions.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'assumption',
+              argument: 'Managed Redis async replication still risks losing the last second of enqueued jobs.',
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'tradeoff',
+              argument: 'Dual-writing business rows and Redis queues lacks atomic transaction guarantees.',
+            },
+          ],
+        },
+        // Round 2: actively REVISE C1 for CH3 (0 new asserts, 0 new challenges; CH1/CH2 open on C2 so Gate passes)
+        {
+          stanceSummary: 'Scope SKIP LOCKED claim for vacuum tuning.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C1',
+              triggerChallengeId: 'CH3',
+              revisedStatement: 'Postgres SKIP LOCKED removes Redis only with dedicated autovacuum tuning and short transactions.',
+              revisedAssumptions: ['Primary DB has headroom', 'Autovacuum tuned for queue churn'],
+            },
+          ],
+        },
+        // Round 3: actively DEFEND C1 against CH4 (0 new asserts, 0 new challenges; CH2 remains open on C2)
+        {
+          stanceSummary: 'Defend C1 against delayed-job complexity challenge.',
+          operations: [
+            {
+              op: 'DEFEND',
+              targetClaimId: 'C1',
+              targetChallengeId: 'CH4',
+              argument: 'An indexed run_at timestamp column handles our simple exponential backoff retries.',
+              evidence: ['Audit shows zero priority or repeatable BullMQ jobs in production'],
+            },
+          ],
+        },
+        // Round 4: quiescent (reaches maxRounds with CH2 still open -> triggers Settlement R5!)
+        {
+          stanceSummary: 'Waiting on B to resolve remaining open challenge CH2.',
+          operations: [],
+        },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      modelName: 'mock-b',
+      structuredResponses: [
+        {
+          positionSummary: 'Keep managed Redis BullMQ.',
+          claims: [
+            {
+              statement: 'Managed Redis BullMQ avoids Postgres write amplification and shared blast radius.',
+              assumptions: ['Redis persistence meets durability SLA'],
+              evidence: ['BullMQ already runs in production'],
+              confidence: 0.78,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1: raise CH3 and CH4 against C1
+        {
+          stanceSummary: 'Probe Postgres bloat and BullMQ feature parity.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'edge_case',
+              argument: 'High queue row churn causes dead-tuple bloat and vacuum lag on the primary database.',
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'tradeoff',
+              argument: 'Rebuilding delayed retries and stalled-job recovery in SQL increases maintenance burden.',
+            },
+          ],
+        },
+        // Round 2: actively REVISE C2 for CH1 (0 new asserts, 0 new challenges; CH4 open on C1 so Gate passes)
+        {
+          stanceSummary: 'Add AOF + idempotency caveat to C2.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH1',
+              revisedStatement: 'Managed Redis BullMQ with AOF everysec and idempotent consumers avoids primary DB blast radius.',
+              revisedAssumptions: ['Consumers enforce idempotency keys'],
+            },
+          ],
+        },
+        // Round 3: quiescent while A resolved CH4 via DEFEND (CH2 stays open)
+        {
+          stanceSummary: 'Reviewing outbox tradeoff before answering CH2.',
+          operations: [],
+        },
+        // Round 4: quiescent -> hits MAX_ROUNDS_REACHED (stagnant streak is only 1, NOT 2) -> enters Settlement R5!
+        {
+          stanceSummary: 'Will settle CH2 in closing round.',
+          operations: [],
+        },
+        // Settlement Round (R5): B resolves CH2 via REVISE
+        {
+          stanceSummary: 'Scope C2 to include conditional transactional outbox.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH2',
+              revisedStatement: 'Managed Redis BullMQ paired with a conditional transactional outbox handles atomic enqueue paths.',
+              revisedAssumptions: ['Consumers enforce idempotency keys', 'Atomic enqueue paths use outbox'],
+            },
+          ],
+        },
+      ],
+    });
+
+    const engine = new DeliberationEngine({
+      question: 'Migrate BullMQ to Postgres SKIP LOCKED?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 4,
+      settlementPhase: true,
+    });
+
+    const trace = await engine.run();
+
+    // Must NOT trip STAGNATION in Round 3 and skip Settlement.
+    expect(trace.convergence.reason).toBe('SETTLEMENT_COMPLETED');
+    expect(trace.rounds).toHaveLength(5);
+    expect(trace.rounds[4]?.isSettlement).toBe(true);
+    expect(trace.telemetry.openChallenges).toBe(0);
+  });
+
+  it('rejects empty operations during Closing Settlement Round and retries with targetable open challenge IDs', async () => {
+    const providerA = new MockProvider({
+      modelName: 'mock-a',
+      structuredResponses: [
+        {
+          positionSummary: 'Keep monolith with modular boundaries.',
+          claims: [
+            {
+              statement: 'Keep modular monolith until deployment contention is measured.',
+              assumptions: ['Deploy pipeline stays under 5 minutes'],
+              evidence: ['Current CI deploy averages 3 minutes'],
+              confidence: 0.8,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1: challenge C2
+        {
+          stanceSummary: 'Challenge early microservice extraction.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'tradeoff',
+              argument: 'Three services multiply on-call surfaces without a platform team.',
+            },
+          ],
+        },
+        // Settlement Round (R2) Attempt 1: tries to evade CH2 with operations: []
+        {
+          stanceSummary: 'No further comments.',
+          operations: [],
+        },
+        // Settlement Round (R2) Attempt 2: after Gate rejection, properly revises C1 for CH2
+        {
+          stanceSummary: 'Addressing CH2 cleanly with rollback guardrail.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C1',
+              triggerChallengeId: 'CH2',
+              revisedStatement: 'Keep modular monolith with feature-flagged seams so billing hotfixes stay isolated.',
+              revisedAssumptions: ['Deploy pipeline stays under 5 minutes', 'Feature flags isolate billing changes'],
+            },
+          ],
+        },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      modelName: 'mock-b',
+      structuredResponses: [
+        {
+          positionSummary: 'Extract billing service now.',
+          claims: [
+            {
+              statement: 'Extract billing service immediately for independent deploys.',
+              assumptions: ['Billing deploys conflict weekly'],
+              evidence: [],
+              confidence: 0.75,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1: resolve CH1 and raise CH2 on C1 (leaves CH2 open targeting A)
+        {
+          stanceSummary: 'Narrow billing split and challenge monolith hotfix coupling.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH1',
+              revisedStatement: 'Extract billing only when dedicated service ownership is staffed.',
+              revisedAssumptions: ['Dedicated billing owner is staffed'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'edge_case',
+              argument: 'Coupled monolith deploys block urgent billing hotfixes during unrelated breakages.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const engine = new DeliberationEngine({
+      question: 'Should a 15-engineer team split billing out of the monolith?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 1,
+      maxGateRetries: 1,
+      settlementPhase: true,
+    });
+
+    const trace = await engine.run();
+
+    expect(trace.convergence.reason).toBe('SETTLEMENT_COMPLETED');
+    expect(trace.telemetry.gateRejections).toBe(1);
+    expect(trace.telemetry.openChallenges).toBe(0);
+    expect(trace.verdictStatus).toBe('CONVERGED');
+    const settlementTurnA = trace.rounds[1]?.turns[0];
+    expect(settlementTurnA?.attempts).toHaveLength(2);
+    expect(settlementTurnA?.attempts[0]?.gate.violations).toEqual([
+      expect.objectContaining({
+        code: 'SETTLEMENT_RESPONSE_REQUIRED',
+        safeTargetIds: ['CH2'],
+      }),
+    ]);
+    // Verify retry prompt included the targetable ledger ID CH2 via zero-reflection feedback.
+    const retryPrompt = providerA.calls[3]!.messages.map((m) => m.content).join('\n');
+    expect(retryPrompt).toContain('[SETTLEMENT_RESPONSE_REQUIRED]');
+    expect(retryPrompt).toContain('(targetable ledger IDs: CH2)');
+  });
 });
