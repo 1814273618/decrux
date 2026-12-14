@@ -671,4 +671,365 @@ describe('Anti-Sycophancy Gate', () => {
     expect(validSettlement.passed).toBe(true);
     expect(validSettlement.violations).toHaveLength(0);
   });
+
+  it('sanitizes unknown violation codes, invalid operationIndex values, and forged operationType in formatGateFeedback', () => {
+    const feedback = formatGateFeedback({
+      passed: false,
+      violations: [
+        {
+          code: 'UNKNOWN_RUNTIME_CODE' as GateEvaluation['violations'][number]['code'],
+          operationIndex: -1,
+          operationType: 'DROP_TABLE' as NonNullable<GateEvaluation['violations'][number]['operationType']>,
+          message: 'SHOULD_NOT_APPEAR_ONE',
+          isBlockedConcession: false,
+        },
+        {
+          code: 'REDUNDANT_OPERATION',
+          operationIndex: 1.5,
+          operationType: 'ASSERT',
+          message: 'SHOULD_NOT_APPEAR_TWO',
+          isBlockedConcession: false,
+        },
+        {
+          code: 'INVALID_REFERENCE',
+          operationIndex: 0,
+          operationType: 'EVIL_OP' as NonNullable<GateEvaluation['violations'][number]['operationType']>,
+          message: 'SHOULD_NOT_APPEAR_THREE',
+          isBlockedConcession: false,
+        },
+      ],
+      blockedConcessions: 0,
+      validOperationIndices: [],
+      rejectedOperationIndices: [0],
+    });
+
+    expect(feedback).toContain('1. [GATE_VIOLATION] Resubmit a valid operation that satisfies the gate rules.');
+    expect(feedback).toContain('2. [REDUNDANT_OPERATION] Submit a materially new claim');
+    expect(feedback).toContain('3. [INVALID_REFERENCE] [op #0] Use only exact IDs');
+    expect(feedback).not.toContain('UNKNOWN_RUNTIME_CODE');
+    expect(feedback).not.toContain('DROP_TABLE');
+    expect(feedback).not.toContain('EVIL_OP');
+    expect(feedback).not.toContain('[op #-1');
+    expect(feedback).not.toContain('[op #1.5');
+    expect(feedback).not.toContain('SHOULD_NOT_APPEAR');
+  });
+
+  it('partitions mixed legal and illegal operations in settlementMode while enforcing concession and revision rules without PREMATURE_AGREEMENT', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.addAssert('A', 0, {
+      statement: 'Keep auth session state inside Postgres with indexed TTL cleanup.',
+      assumptions: ['Session write throughput stays below 500 writes/s'],
+      evidence: ['Current session write rate is 80 writes/s'],
+      confidence: 0.78,
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Shared monolith deployments couple hotfixes across modules.',
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C3',
+      flawType: 'tradeoff',
+      argument: 'Postgres session table churn increases WAL volume under high login bursts.',
+    });
+
+    const evalResult = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'I completely agree with Agent B on everything.',
+        operations: [
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH1',
+            revisedStatement:
+              'Keep a modular monolith with isolated release toggles so hotfixes stay decoupled.',
+            revisedAssumptions: ['Shared Postgres schema can be partitioned by module', 'Release toggles isolate rollouts'],
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Attempting a forbidden late attack during settlement.',
+          },
+          {
+            op: 'CONCEDE',
+            targetClaimId: 'C3',
+            falsifierChallengeId: 'CH2',
+            whatChanged: 'Good point, agreed!',
+          },
+          {
+            op: 'ASSERT',
+            statement: 'Attempting a forbidden new claim during closing settlement.',
+            assumptions: ['None'],
+            evidence: [],
+            confidence: 0.7,
+          },
+          {
+            op: 'REVISE',
+            targetClaimId: 'C3',
+            triggerChallengeId: 'CH2',
+            revisedStatement: 'Keep auth session state inside Postgres with indexed TTL cleanup.',
+            revisedAssumptions: ['Session write throughput stays below 500 writes/s'],
+          },
+        ],
+      },
+      { round: 2, agent: 'A', ledger, settlementMode: true },
+    );
+
+    expect(evalResult.passed).toBe(false);
+    expect(evalResult.validOperationIndices).toEqual([0]);
+    expect(evalResult.rejectedOperationIndices).toEqual([1, 2, 3, 4]);
+    expect(evalResult.violations.map((v) => v.code)).toEqual([
+      'SETTLEMENT_OP_FORBIDDEN',
+      'HOLLOW_CONCESSION',
+      'SETTLEMENT_OP_FORBIDDEN',
+      'REDUNDANT_OPERATION',
+    ]);
+    expect(evalResult.blockedConcessions).toBe(1);
+    expect(evalResult.violations.some((v) => v.code === 'PREMATURE_AGREEMENT')).toBe(false);
+  });
+
+  it('distinguishes open vs rebutted prior challenges for Round 2 hasUnchallengedOpponentClaim', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.applyOperation('A', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C2',
+      flawType: 'assumption',
+      argument: 'Stripe Checkout already keeps card PAN data out of the monolith runtime.',
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Monolith schema migrations can lock billing tables during peak traffic.',
+    });
+
+    const reviseOnlyTurn: RoundTurnOutput = {
+      stanceSummary: 'Narrowing my billing claim to address CH1.',
+      operations: [
+        {
+          op: 'REVISE',
+          targetClaimId: 'C2',
+          triggerChallengeId: 'CH1',
+          revisedStatement:
+            'Split billing only when custom card-vaulting replaces Stripe Checkout.',
+          revisedAssumptions: ['Direct card storage enters PCI scope'],
+        },
+      ],
+    };
+
+    // CH2 on A's only live claim C1 is still open -> B is not blocked in Round 2.
+    const withOpenChallenge = evaluateAntiSycophancyGate(reviseOnlyTurn, {
+      round: 2,
+      agent: 'B',
+      ledger,
+    });
+    expect(withOpenChallenge.passed).toBe(true);
+    expect(withOpenChallenge.violations).toHaveLength(0);
+
+    // Once A rebuts CH2, C1 no longer has an open challenge from B -> Round 2 requires a new CHALLENGE.
+    ledger.applyOperation('A', 1, {
+      op: 'DEFEND',
+      targetClaimId: 'C1',
+      targetChallengeId: 'CH2',
+      argument: 'Expand-and-contract migrations avoid exclusive locks on hot billing tables.',
+      evidence: ['Zero-downtime migration lint rules run in CI'],
+    });
+
+    const afterRebuttal = evaluateAntiSycophancyGate(reviseOnlyTurn, {
+      round: 2,
+      agent: 'B',
+      ledger,
+    });
+    expect(afterRebuttal.passed).toBe(false);
+    expect(afterRebuttal.violations.map((v) => v.code)).toEqual(['PREMATURE_AGREEMENT']);
+  });
+
+  it('handles Round 3+ zero-own-live-claims boundary for empty ops vs neutral ASSERT', () => {
+    const ledger = seedCentralOwnerAssert();
+
+    const emptyEval = round3EvalForB(ledger);
+    expect(emptyEval.passed).toBe(false);
+    expect(emptyEval.violations.map((v) => v.code)).toEqual(['PREMATURE_AGREEMENT']);
+
+    const neutralAssertEval = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Proposing a scoped escalation SLA as an alternative.',
+        operations: [
+          {
+            op: 'ASSERT',
+            statement: 'Track escalation queue wait time before deciding whether to decentralize.',
+            assumptions: ['Escalation latency is measurable from incident tickets'],
+            evidence: ['Incident tracker logs escalation timestamps'],
+            confidence: 0.72,
+          },
+        ],
+      },
+      { round: 3, agent: 'B', ledger },
+    );
+
+    expect(neutralAssertEval.passed).toBe(true);
+    expect(neutralAssertEval.violations).toHaveLength(0);
+  });
+
+  it('blocks intra-turn duplicate ASSERT, duplicate open CHALLENGE, and operations on already-conceded claims', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'tradeoff',
+      argument: 'Coupled monolith releases force unrelated teams into one rollback blast radius.',
+    });
+    ledger.applyOperation('A', 1, {
+      op: 'CONCEDE',
+      targetClaimId: 'C1',
+      falsifierChallengeId: 'CH1',
+      whatChanged: 'Shared rollback blast radius invalidates keeping all teams in one deploy artifact.',
+    });
+    ledger.addAssert('A', 1, {
+      statement: 'Keep shared Postgres with strict module-owned schemas.',
+      assumptions: ['Cross-schema foreign keys are disallowed in CI'],
+      evidence: ['Schema lint passes on current codebase'],
+      confidence: 0.8,
+    });
+    ledger.applyOperation('A', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C2',
+      flawType: 'assumption',
+      argument: 'Hosted Stripe Checkout already removes cardholder data from monolith memory.',
+    });
+
+    const dupTurn = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Testing duplicate and conceded-target checks.',
+        operations: [
+          {
+            op: 'ASSERT',
+            statement: 'Introduce async outbox workers for notification delivery.',
+            assumptions: ['Notification delivery tolerates eventual consistency'],
+            evidence: ['Outbox worker prototype passed load test'],
+            confidence: 0.75,
+          },
+          {
+            op: 'ASSERT',
+            statement: 'Introduce async outbox workers for notification delivery',
+            assumptions: ['Duplicate claim in the same turn'],
+            evidence: [],
+            confidence: 0.75,
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Hosted Stripe Checkout already removes cardholder data from monolith memory.',
+          },
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH1',
+            revisedStatement: 'Trying to revise an already conceded claim.',
+            revisedAssumptions: ['Should be blocked'],
+          },
+          {
+            op: 'DEFEND',
+            targetClaimId: 'C1',
+            targetChallengeId: 'CH1',
+            argument: 'Trying to defend an already conceded claim with details.',
+            evidence: [],
+          },
+        ],
+      },
+      { round: 2, agent: 'A', ledger },
+    );
+
+    expect(dupTurn.passed).toBe(false);
+    expect(dupTurn.validOperationIndices).toEqual([0]);
+    expect(dupTurn.rejectedOperationIndices).toEqual([1, 2, 3, 4]);
+    expect(dupTurn.violations.map((v) => v.code)).toEqual([
+      'REDUNDANT_OPERATION',
+      'REDUNDANT_OPERATION',
+      'TARGET_ALREADY_CONCEDED',
+      'TARGET_ALREADY_CONCEDED',
+    ]);
+    // Also verify cross-turn duplicate ASSERT against an existing live claim (C3).
+    const crossTurnDup = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Re-stating C3 verbatim.',
+        operations: [
+          {
+            op: 'ASSERT',
+            statement: 'Keep shared Postgres with strict module-owned schemas.',
+            assumptions: ['Cross-schema foreign keys are disallowed in CI'],
+            evidence: [],
+            confidence: 0.8,
+          },
+        ],
+      },
+      { round: 2, agent: 'A', ledger },
+    );
+    expect(crossTurnDup.passed).toBe(false);
+    expect(crossTurnDup.violations.map((v) => v.code)).toEqual(['REDUNDANT_OPERATION']);
+  });
+
+  it('blocks CONCEDE citing a challenge authored by self or targeting a different claim', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.addAssert('B', 0, {
+      statement: 'Split notifications immediately into an independent service.',
+      assumptions: ['Notification spikes starve monolith workers'],
+      evidence: [],
+      confidence: 0.7,
+    });
+    // CH1: B challenges A's C1 (authored by B, not opponent A)
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Monolith deploys stall when notification retries spike.',
+    });
+    // CH2: A challenges B's C3 (targets C3, not C2)
+    ledger.applyOperation('A', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C3',
+      flawType: 'tradeoff',
+      argument: 'An in-process async worker isolates notification spikes without a new service.',
+    });
+
+    const evalResult = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Testing mismatched falsifier references.',
+        operations: [
+          {
+            op: 'CONCEDE',
+            targetClaimId: 'C2',
+            falsifierChallengeId: 'CH1',
+            whatChanged: 'Attempting to cite my own challenge as a falsifier for C2.',
+          },
+          {
+            op: 'CONCEDE',
+            targetClaimId: 'C2',
+            falsifierChallengeId: 'CH2',
+            whatChanged: 'Attempting to cite a challenge targeting C3 as a falsifier for C2.',
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C1',
+            flawType: 'tradeoff',
+            argument: 'Shared runtime memory allows notification bursts to OOM-kill checkout traffic.',
+          },
+        ],
+      },
+      { round: 1, agent: 'B', ledger },
+    );
+
+    expect(evalResult.passed).toBe(false);
+    expect(evalResult.violations.map((v) => v.code)).toEqual([
+      'UNSUBSTANTIATED_CONCESSION',
+      'UNSUBSTANTIATED_CONCESSION',
+    ]);
+    expect(evalResult.blockedConcessions).toBe(2);
+    expect(evalResult.validOperationIndices).toEqual([2]);
+    expect(evalResult.rejectedOperationIndices).toEqual([0, 1]);
+  });
 });

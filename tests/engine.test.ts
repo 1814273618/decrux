@@ -1017,4 +1017,638 @@ describe('DeliberationEngine', () => {
     expect(providerA.calls).toHaveLength(1);
     expect(providerB.calls).toHaveLength(1);
   });
+
+  it('runs bilateral Phase 1B Settlement with deduplicated convergence event and keeps UNRESOLVED_SPLIT after DEFEND', async () => {
+    const events: DeliberationEvent[] = [];
+
+    const providerA = new MockProvider({
+      structuredResponses: [
+        // Phase 0
+        {
+          positionSummary: 'Migrate queue to Postgres SKIP LOCKED.',
+          claims: [
+            {
+              statement: 'Postgres SKIP LOCKED removes Redis operational overhead.',
+              assumptions: ['Throughput < 500 jobs/s'],
+              evidence: ['Current peak is 120 jobs/s'],
+              confidence: 0.85,
+            },
+          ],
+          keyAssumptions: ['Throughput < 500 jobs/s'],
+        },
+        // Round 1: opens CH1 against B's C2
+        {
+          stanceSummary: 'Challenge Redis latency assumption on C2.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'assumption',
+              argument: 'Email jobs tolerate 2-second latency rather than sub-10ms dispatch.',
+            },
+          ],
+        },
+        // Phase 1B Settlement (Round 2): resolves CH2 via REVISE
+        {
+          stanceSummary: 'Revise C1 with short dequeue transaction guardrail.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C1',
+              triggerChallengeId: 'CH2',
+              revisedStatement:
+                'Postgres SKIP LOCKED removes Redis overhead provided dequeue tx stays under 50ms.',
+              revisedAssumptions: ['Throughput < 500 jobs/s', 'Dequeue tx < 50ms'],
+            },
+          ],
+        },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      structuredResponses: [
+        // Phase 0
+        {
+          positionSummary: 'Keep Redis BullMQ for low-latency jobs.',
+          claims: [
+            {
+              statement: 'Redis BullMQ guarantees sub-10ms job dispatch.',
+              assumptions: ['Jobs require sub-10ms dispatch'],
+              evidence: [],
+              confidence: 0.8,
+            },
+          ],
+          keyAssumptions: ['Sub-10ms dispatch needed'],
+        },
+        // Round 1: opens CH2 against A's C1 while leaving CH1 open for Settlement
+        {
+          stanceSummary: 'Challenge Postgres autovacuum risk on C1.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'edge_case',
+              argument: 'Long worker transactions on queue tables block Postgres autovacuum.',
+            },
+          ],
+        },
+        // Phase 1B Settlement (Round 2): resolves CH1 via DEFEND (marks CH1 rebutted)
+        {
+          stanceSummary: 'Defend C2 because webhook retries require sub-10ms dispatch.',
+          operations: [
+            {
+              op: 'DEFEND',
+              targetClaimId: 'C2',
+              targetChallengeId: 'CH1',
+              argument: 'Realtime webhook retries share this queue and have a 15ms p99 SLA.',
+              evidence: ['Webhook p99 latency budget doc'],
+            },
+          ],
+        },
+      ],
+    });
+
+    const engine = new DeliberationEngine({
+      question: 'Should we replace Redis BullMQ with Postgres SKIP LOCKED?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 1,
+      settlementPhase: true,
+      onEvent: (e) => events.push(e),
+    });
+
+    const trace = await engine.run();
+
+    expect(trace.rounds).toHaveLength(2);
+    expect(trace.rounds[1]!.isSettlement).toBe(true);
+    expect(trace.rounds[1]!.turns.map((t) => t.agent)).toEqual(['A', 'B']);
+
+    const convergenceEvents = events.filter((e) => e.type === 'convergence_triggered');
+    expect(convergenceEvents).toHaveLength(1);
+    expect(convergenceEvents[0]).toMatchObject({
+      type: 'convergence_triggered',
+      round: 2,
+      reason: 'SETTLEMENT_COMPLETED',
+    });
+
+    expect(trace.convergence.reason).toBe('SETTLEMENT_COMPLETED');
+    expect(trace.convergence.stoppedAtRound).toBe(2);
+    expect(trace.telemetry.roundsExecuted).toBe(2);
+    expect(trace.telemetry.openChallenges).toBe(0);
+    expect(trace.telemetry.revisedChallenges).toBe(1);
+    expect(trace.telemetry.rebuttedChallenges).toBe(1);
+    expect(trace.verdictStatus).toBe('UNRESOLVED_SPLIT');
+  });
+
+  it('skips Phase 1B Settlement when maxRounds is reached with 0 open challenges', async () => {
+    const events: DeliberationEvent[] = [];
+
+    const providerA = new MockProvider({
+      structuredResponses: [
+        // Phase 0
+        {
+          positionSummary: 'Keep a single regional primary database.',
+          claims: [
+            {
+              statement: 'Single regional primary simplifies strong write consistency.',
+              assumptions: ['Multi-minute failover outage is acceptable'],
+              evidence: [],
+              confidence: 0.75,
+            },
+          ],
+          keyAssumptions: ['Multi-minute failover outage is acceptable'],
+        },
+        // Round 1: challenges C2 -> CH1
+        {
+          stanceSummary: 'Challenge LWW data loss risk in active-active writes.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'edge_case',
+              argument: 'Concurrent active-active writes cause silent last-write-wins inventory loss.',
+            },
+          ],
+        },
+        // Round 2: concedes C1 (leaving A with 0 live claims) and raises CH3 on C2
+        {
+          stanceSummary: 'Concede C1 failover premise and probe financial debit invariants on C2.',
+          operations: [
+            {
+              op: 'CONCEDE',
+              targetClaimId: 'C1',
+              falsifierChallengeId: 'CH2',
+              whatChanged: 'Multi-minute regional failover violates our 30-second RTO contract.',
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'assumption',
+              argument: 'CRDT counters cannot enforce non-negative balance checks on financial debits.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      structuredResponses: [
+        // Phase 0
+        {
+          positionSummary: 'Adopt multi-region active-active writes.',
+          claims: [
+            {
+              statement: 'Multi-region active-active writes eliminate regional write downtime.',
+              assumptions: ['Conflict resolution is deterministic'],
+              evidence: [],
+              confidence: 0.8,
+            },
+          ],
+          keyAssumptions: ['Deterministic conflict resolution'],
+        },
+        // Round 1: revises C2 for CH1 and challenges C1 -> CH2
+        {
+          stanceSummary: 'Scope C2 to CRDT counters and challenge single-region failover RTO.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH1',
+              revisedStatement:
+                'Multi-region active-active with CRDT counters avoids silent LWW data loss.',
+              revisedAssumptions: ['Data model fits CRDT merge semantics'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'tradeoff',
+              argument: 'Single regional primary incurs multi-minute write outage during failover.',
+            },
+          ],
+        },
+        // Round 2: resolves CH3 immediately via REVISE; A has 0 live claims so no CHALLENGE is required
+        {
+          stanceSummary: 'Scope active-active CRDTs to telemetry while keeping debits single-writer.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH3',
+              revisedStatement:
+                'Use active-active CRDTs for telemetry counters and keep financial debits single-writer.',
+              revisedAssumptions: ['Telemetry tolerates eventual consistency', 'Debits stay single-writer'],
+            },
+          ],
+        },
+      ],
+    });
+
+    const maxRounds = 2;
+    const engine = new DeliberationEngine({
+      question: 'Should we move writes to multi-region active-active?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds,
+      settlementPhase: true,
+      onEvent: (e) => events.push(e),
+    });
+
+    const trace = await engine.run();
+
+    // Round 2 ends with openChallenges === 0 AND newChallengesInRound === 1,
+    // so ALL_CHALLENGES_RESOLVED does not fire, MAX_ROUNDS_REACHED fires, and Settlement is skipped.
+    expect(trace.convergence.reason).toBe('MAX_ROUNDS_REACHED');
+    expect(trace.convergence.stoppedAtRound).toBe(maxRounds);
+    expect(trace.rounds).toHaveLength(maxRounds);
+    expect(trace.rounds.every((r) => !r.isSettlement)).toBe(true);
+    expect(trace.rounds[1]!.newChallenges).toBe(1);
+    expect(trace.rounds[1]!.openChallengesAtEnd).toBe(0);
+    expect(trace.telemetry.roundsExecuted).toBe(maxRounds);
+    expect(trace.telemetry.openChallenges).toBe(0);
+    expect(trace.telemetry.gateRejections).toBe(0);
+    expect(trace.verdictStatus).toBe('CONVERGED');
+    expect(providerA.calls).toHaveLength(3);
+    expect(providerB.calls).toHaveLength(3);
+
+    const convergenceEvents = events.filter((e) => e.type === 'convergence_triggered');
+    expect(convergenceEvents).toHaveLength(1);
+    expect(convergenceEvents[0]).toMatchObject({
+      type: 'convergence_triggered',
+      round: maxRounds,
+      reason: 'MAX_ROUNDS_REACHED',
+    });
+  });
+
+  it('exhausts immediately with maxGateRetries=0, drops premature CONCEDE, keeps valid ASSERT, and reports exact gate_exhausted counts', async () => {
+    const events: DeliberationEvent[] = [];
+
+    const providerA = new MockProvider({
+      structuredResponses: [
+        // Phase 0
+        {
+          positionSummary: 'Keep billing inside the monolith.',
+          claims: [
+            {
+              statement: 'Single monolith keeps deployments and rollbacks fast.',
+              assumptions: ['Small engineering team'],
+              evidence: ['3-minute CI deploy time'],
+              confidence: 0.85,
+            },
+          ],
+          keyAssumptions: ['Small team'],
+        },
+        // Round 1: raises CH1 against B's C2
+        {
+          stanceSummary: 'Challenge PCI isolation assumption.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'assumption',
+              argument: 'Stripe Checkout already keeps raw card PANs outside the monolith runtime.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      structuredResponses: [
+        // Phase 0
+        {
+          positionSummary: 'Extract a separate billing microservice.',
+          claims: [
+            {
+              statement: 'A separate billing service shrinks PCI compliance scope.',
+              assumptions: ['Monolith directly processes raw card PANs'],
+              evidence: [],
+              confidence: 0.75,
+            },
+          ],
+          keyAssumptions: ['Monolith handles raw PANs'],
+        },
+        // Round 1 (single attempt, 0 retries): individually valid CONCEDE + ASSERT,
+        // but 0 CHALLENGE in Round 1 triggers PREMATURE_AGREEMENT -> gate_exhausted drops CONCEDE and keeps ASSERT
+        {
+          stanceSummary: 'Conceding PCI premise while adding a new audit-isolation claim.',
+          operations: [
+            {
+              op: 'CONCEDE',
+              targetClaimId: 'C2',
+              falsifierChallengeId: 'CH1',
+              whatChanged: 'Stripe Checkout keeps raw card PANs out of the monolith runtime.',
+            },
+            {
+              op: 'ASSERT',
+              statement: 'Independent billing deploys prevent storefront releases from delaying invoice fixes.',
+              assumptions: ['Storefront deploy freezes happen weekly'],
+              evidence: ['Two Q3 invoice hotfixes blocked by storefront freeze'],
+              confidence: 0.8,
+            },
+          ],
+        },
+      ],
+    });
+
+    const engine = new DeliberationEngine({
+      question: 'Should we split billing out of the monolith?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 1,
+      maxGateRetries: 0,
+      onEvent: (e) => events.push(e),
+    });
+
+    const trace = await engine.run();
+
+    // Draft + single Round 1 attempt (0 retries)
+    expect(providerB.calls).toHaveLength(2);
+
+    const exhaustedEvents = events.filter((e) => e.type === 'gate_exhausted');
+    expect(exhaustedEvents).toEqual([
+      {
+        type: 'gate_exhausted',
+        round: 1,
+        agent: 'B',
+        keptOperations: 1,
+        droppedOperations: 1,
+      },
+    ]);
+
+    expect(trace.telemetry.gateRejections).toBe(1);
+    expect(trace.telemetry.blockedConcessions).toBe(1);
+    expect(trace.telemetry.gateExhaustedTurns).toBe(1);
+
+    const turnB = trace.rounds[0]!.turns[1]!;
+    expect(turnB.gateExhausted).toBe(true);
+    expect(turnB.attempts).toHaveLength(1);
+    expect(turnB.attempts[0]!.gate.violations.some((v) => v.code === 'PREMATURE_AGREEMENT')).toBe(
+      true,
+    );
+    expect(turnB.appliedOperations).toHaveLength(1);
+    expect(turnB.appliedOperations[0]).toMatchObject({ op: 'ASSERT', claimId: 'C3' });
+
+    // CONCEDE on C2 was dropped, while ASSERT C3 was committed and counted
+    expect(trace.finalLedger.claims.find((c) => c.id === 'C2')?.status).toBe('active');
+    expect(trace.finalLedger.claims.find((c) => c.id === 'C3')).toMatchObject({
+      author: 'B',
+      roundCreated: 1,
+      status: 'active',
+    });
+    expect(trace.rounds[0]!.newAsserts).toBe(1);
+  });
+
+  it('toggles killed-claim prompt folding between Round 1 and Round 2 based on compactLedger', async () => {
+    const marker = 'LONG_KILLED_MARKER';
+
+    const runScenario = async (compactLedger: boolean) => {
+      const providerA = new MockProvider({
+        structuredResponses: [
+          // Phase 0
+          {
+            positionSummary: 'Keep primary Postgres without extra cache.',
+            claims: [
+              {
+                statement: 'Read replicas handle dashboard queries without cache invalidation bugs.',
+                assumptions: ['Replica lag stays below 200ms'],
+                evidence: ['Current replica lag p99 is 45ms'],
+                confidence: 0.82,
+              },
+            ],
+            keyAssumptions: ['Replica lag < 200ms'],
+          },
+          // Round 1: challenges C2 -> CH1
+          {
+            stanceSummary: 'Challenge cache invalidation assumption in C2.',
+            operations: [
+              {
+                op: 'CHALLENGE',
+                targetClaimId: 'C2',
+                flawType: 'assumption',
+                argument: 'Write-heavy billing endpoints invalidate cached rows faster than TTL reuse.',
+              },
+            ],
+          },
+          // Round 2: B has 0 live claims after conceding C2, so A revises C1 for CH2
+          {
+            stanceSummary: 'Revise C1 with read-your-writes routing for billing queries.',
+            operations: [
+              {
+                op: 'REVISE',
+                targetClaimId: 'C1',
+                triggerChallengeId: 'CH2',
+                revisedStatement:
+                  'Read replicas handle analytics dashboards while billing reads route to primary.',
+                revisedAssumptions: ['Replica lag < 200ms', 'Billing reads stay on primary'],
+              },
+            ],
+          },
+        ],
+      });
+
+      const providerB = new MockProvider({
+        structuredResponses: [
+          // Phase 0
+          {
+            positionSummary: 'Add Redis read-through cache in front of Postgres.',
+            claims: [
+              {
+                statement: `Redis read-through cache removes all database load ${marker} across every API endpoint.`,
+                assumptions: ['Read hit ratio exceeds 90% everywhere'],
+                evidence: [],
+                confidence: 0.78,
+              },
+            ],
+            keyAssumptions: ['Read hit ratio > 90%'],
+          },
+          // Round 1: concedes C2 (killed!) and challenges C1 -> CH2
+          {
+            stanceSummary: 'Concede C2 and probe replica staleness on C1.',
+            operations: [
+              {
+                op: 'CONCEDE',
+                targetClaimId: 'C2',
+                falsifierChallengeId: 'CH1',
+                whatChanged: 'High write churn on billing endpoints falsifies universal cache reuse.',
+              },
+              {
+                op: 'CHALLENGE',
+                targetClaimId: 'C1',
+                flawType: 'edge_case',
+                argument: 'Replica lag breaks read-your-writes consistency right after invoice mutations.',
+              },
+            ],
+          },
+          // Round 2: challenges revised C1 -> CH3
+          {
+            stanceSummary: 'Probe primary connection saturation from billing reads.',
+            operations: [
+              {
+                op: 'CHALLENGE',
+                targetClaimId: 'C1',
+                flawType: 'tradeoff',
+                argument: 'Routing billing reads to primary increases primary CPU contention at month-end.',
+              },
+            ],
+          },
+        ],
+      });
+
+      const engine = new DeliberationEngine({
+        question: 'Should we add Redis caching or use Postgres read replicas?',
+        preset: getPreset('arch-review'),
+        providerA,
+        providerB,
+        maxRounds: 2,
+        compactLedger,
+      });
+
+      const trace = await engine.run();
+      return { trace, providerA, providerB };
+    };
+
+    const compactRun = await runScenario(true);
+    const fullRun = await runScenario(false);
+
+    // Round 1 prompts (calls[1]) preserve full statement text even when compactLedger=true
+    const compactR1A = compactRun.providerA.calls[1]!.messages.map((m) => m.content).join('\n');
+    const compactR1B = compactRun.providerB.calls[1]!.messages.map((m) => m.content).join('\n');
+    expect(compactR1A).toContain(marker);
+    expect(compactR1B).toContain(marker);
+
+    // Round 2 prompts (calls[2]): compactLedger=true folds killed C2 statement away
+    const compactR2A = compactRun.providerA.calls[2]!.messages.map((m) => m.content).join('\n');
+    const compactR2B = compactRun.providerB.calls[2]!.messages.map((m) => m.content).join('\n');
+    expect(compactR2A).toContain('CONCEDED / KILLED CLAIMS');
+    expect(compactR2A).toContain('C2 | Agent B (OPPONENT) | KILLED by CH1');
+    expect(compactR2A).not.toContain(marker);
+    expect(compactR2B).toContain('C2 | Agent B (YOU) | KILLED by CH1');
+    expect(compactR2B).not.toContain(marker);
+
+    // Round 2 prompts (calls[2]): compactLedger=false retains full killed C2 statement including marker
+    const fullR2A = fullRun.providerA.calls[2]!.messages.map((m) => m.content).join('\n');
+    const fullR2B = fullRun.providerB.calls[2]!.messages.map((m) => m.content).join('\n');
+    expect(fullR2A).toContain('CONCEDED / KILLED CLAIMS');
+    expect(fullR2A).toContain(marker);
+    expect(fullR2B).toContain(marker);
+  });
+
+  it('isolates private contexts while injecting shared context and opposing positions across all prompts and trace config', async () => {
+    const sharedContext = 'SHARED_ARCHITECTURE_CONSTRAINT_TOKEN';
+    const privateContextA = 'PRIVATE_ALPHA_TELEMETRY_TOKEN';
+    const privateContextB = 'PRIVATE_BETA_COST_MODEL_TOKEN';
+    const positionA = 'Steelman adopting SQLite with Litestream replication';
+    const positionB = 'Steelman staying on managed Postgres RDS';
+
+    const providerA = new MockProvider({
+      structuredResponses: [
+        // Phase 0
+        {
+          positionSummary: 'Adopt SQLite with Litestream for single-node simplicity.',
+          claims: [
+            {
+              statement: 'SQLite with Litestream removes managed database monthly spend.',
+              assumptions: ['Single-writer throughput suffices'],
+              evidence: ['Current peak write rate is 40 writes/s'],
+              confidence: 0.8,
+            },
+          ],
+          keyAssumptions: ['Single-writer suffices'],
+        },
+        // Round 1
+        {
+          stanceSummary: 'Challenge RDS idle cost overhead.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'tradeoff',
+              argument: 'Multi-AZ RDS costs over $600/month even under low traffic.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      structuredResponses: [
+        // Phase 0
+        {
+          positionSummary: 'Stay on managed Postgres RDS for concurrent writes and HA.',
+          claims: [
+            {
+              statement: 'Managed Postgres RDS supports multi-instance concurrent writes.',
+              assumptions: ['App scales horizontally across multiple API pods'],
+              evidence: ['Production already runs 3 stateless API replicas'],
+              confidence: 0.85,
+            },
+          ],
+          keyAssumptions: ['Horizontal scaling across API pods'],
+        },
+        // Round 1
+        {
+          stanceSummary: 'Challenge SQLite single-node failover risk.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'edge_case',
+              argument: 'Litestream restore from object storage causes downtime during host replacement.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const engine = new DeliberationEngine({
+      question: 'Should we move from managed Postgres RDS to SQLite + Litestream?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 1,
+      sharedContext,
+      privateContextA,
+      privateContextB,
+      positionA,
+      positionB,
+    });
+
+    const trace = await engine.run();
+
+    expect(providerA.calls).toHaveLength(2);
+    expect(providerB.calls).toHaveLength(2);
+
+    // Every prompt sent to Agent A (Phase 0 + Round 1) includes sharedContext, privateContextA,
+    // and both opposing positions, and NEVER leaks privateContextB.
+    for (const call of providerA.calls) {
+      const combined = call.messages.map((m) => m.content).join('\n');
+      expect(combined).toContain(sharedContext);
+      expect(combined).toContain(privateContextA);
+      expect(combined).toContain(positionA);
+      expect(combined).toContain(`Opponent's assigned thesis to steelman/test against: ${positionB}`);
+      expect(combined).not.toContain(privateContextB);
+    }
+
+    // Every prompt sent to Agent B (Phase 0 + Round 1) includes sharedContext, privateContextB,
+    // and both opposing positions, and NEVER leaks privateContextA.
+    for (const call of providerB.calls) {
+      const combined = call.messages.map((m) => m.content).join('\n');
+      expect(combined).toContain(sharedContext);
+      expect(combined).toContain(privateContextB);
+      expect(combined).toContain(positionB);
+      expect(combined).toContain(`Opponent's assigned thesis to steelman/test against: ${positionA}`);
+      expect(combined).not.toContain(privateContextA);
+    }
+
+    expect(trace.config.hasSharedContext).toBe(true);
+    expect(trace.config.hasPrivateContextA).toBe(true);
+    expect(trace.config.hasPrivateContextB).toBe(true);
+    expect(trace.config.positions).toEqual({
+      A: positionA,
+      B: positionB,
+    });
+  });
 });
