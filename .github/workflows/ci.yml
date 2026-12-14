@@ -34,3 +34,25 @@ jobs:
 
       - name: Unit & Integration Tests
         run: npm test
+
+      - name: CLI & Package Smoke Check
+        run: |
+          EXPECTED_VERSION=$(node -p "require('./package.json').version")
+          ACTUAL_VERSION=$(node dist/cli/index.js --version)
+          test "$ACTUAL_VERSION" = "$EXPECTED_VERSION"
+          node dist/cli/index.js presets >/dev/null
+          npm pack --dry-run --json | node -e '
+            const [{ files }] = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const paths = new Set(files.map((f) => f.path));
+            for (const req of [
+              "package.json",
+              "CHANGELOG.md",
+              "dist/index.js",
+              "dist/version.js",
+              "dist/cli/index.js",
+              "dist/mcp/bin.js",
+            ]) {
+              if (!paths.has(req)) throw new Error(`Missing packed file: ${req}`);
+            }
+          '
+

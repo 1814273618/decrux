@@ -1,4 +1,5 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { PACKAGE_VERSION } from '../version.js';
 import {
   createDecruxMcpServer,
   type DecruxMcpServerOptions,
@@ -20,5 +21,5 @@ export async function startMcpStdioServer(
   const server = createDecruxMcpServer(options);
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  process.stderr.write('decrux MCP server listening on stdio (v0.2.0)\n');
+  process.stderr.write(`decrux MCP server listening on stdio (v${PACKAGE_VERSION})\n`);
 }

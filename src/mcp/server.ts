@@ -15,6 +15,7 @@ import { getPreset, listPresets } from '../presets/index.js';
 import { DeliberationEngine } from '../protocol/engine.js';
 import type { DeliberationTrace } from '../protocol/schema.js';
 import { createProvider, type LLMProvider } from '../providers/index.js';
+import { PACKAGE_VERSION } from '../version.js';
 
 export interface McpProviderBundle {
   providerA: LLMProvider;
@@ -202,7 +203,7 @@ function errorResult(err: unknown) {
 export function createDecruxMcpServer(options: DecruxMcpServerOptions = {}): McpServer {
   const server = new McpServer({
     name: 'decrux',
-    version: options.version ?? '0.2.0',
+    version: options.version ?? PACKAGE_VERSION,
   });
 
   const providerFactory = options.createProviders ?? defaultCreateProviders;

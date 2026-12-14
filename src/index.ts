@@ -1,5 +1,7 @@
 // Public library API for decrux — core deliberation engine, MCP Server, and Local Web Viewer.
 
+export { PACKAGE_VERSION } from './version.js';
+
 export {
   analyzeDeliberation,
   compileDecisionMarkdown,

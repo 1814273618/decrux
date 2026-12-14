@@ -1,6 +1,8 @@
 #!/usr/bin/env node
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
 import { writeDeliberationArtifacts } from '../compiler/index.js';
 import { runProtocolComparison } from '../compare/naive.js';
@@ -9,6 +11,7 @@ import { startMcpStdioServer } from '../mcp/index.js';
 import { getPreset, listPresets, PRESET_NAMES } from '../presets/index.js';
 import { DeliberationEngine } from '../protocol/engine.js';
 import { createProvider } from '../providers/index.js';
+import { PACKAGE_VERSION } from '../version.js';
 import { discoverRuns, startViewerServer } from '../viewer/index.js';
 import { createTerminalReporter } from './reporter.js';
 
@@ -31,19 +34,114 @@ function collectOption(value: string, previous: string[]): string[] {
 }
 
 function parsePositiveInt(value: string, label: string): number {
-  const num = Number.parseInt(value, 10);
-  if (!Number.isInteger(num) || num < 1) {
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`${label} must be a positive integer, received "${value}".`);
+  }
+  const num = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(num) || num < 1) {
     throw new Error(`${label} must be a positive integer, received "${value}".`);
   }
   return num;
 }
 
 function parseNonNegativeInt(value: string, label: string): number {
-  const num = Number.parseInt(value, 10);
-  if (!Number.isInteger(num) || num < 0) {
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`${label} must be a non-negative integer, received "${value}".`);
+  }
+  const num = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(num) || num < 0) {
     throw new Error(`${label} must be a non-negative integer, received "${value}".`);
   }
   return num;
+}
+
+export interface ResolvedRunFlags {
+  maxRounds: number;
+  maxGateRetries: number;
+  settlementPhase: boolean;
+  compactLedger: boolean;
+}
+
+export function resolveRunOptions(
+  opts: {
+    fast?: boolean;
+    maxRounds: string;
+    maxGateRetries: string;
+    settlement?: boolean;
+    compact?: boolean;
+  },
+  command: Pick<Command, 'getOptionValueSource'>,
+): ResolvedRunFlags {
+  const fast = Boolean(opts.fast);
+  const maxRoundsExplicit = command.getOptionValueSource('maxRounds') === 'cli';
+  const settlementExplicit = command.getOptionValueSource('settlement') === 'cli';
+  const compactExplicit = command.getOptionValueSource('compact') === 'cli';
+
+  const maxRounds =
+    fast && !maxRoundsExplicit ? 2 : parsePositiveInt(opts.maxRounds, '--max-rounds');
+  const maxGateRetries = parseNonNegativeInt(opts.maxGateRetries, '--max-gate-retries');
+  const settlementPhase = fast && !settlementExplicit ? true : Boolean(opts.settlement);
+  const compactLedger = fast && !compactExplicit ? true : Boolean(opts.compact);
+
+  return {
+    maxRounds,
+    maxGateRetries,
+    settlementPhase,
+    compactLedger,
+  };
+}
+
+function moduleUrlToPath(moduleUrl: string, platform: NodeJS.Platform): string {
+  const isWin = platform === 'win32';
+  // On Node >= 20.16, fileURLToPath supports `{ windows }` for cross-platform conversion.
+  try {
+    return fileURLToPath(moduleUrl, { windows: isWin });
+  } catch {
+    const parsed = new URL(moduleUrl);
+    const decoded = decodeURIComponent(parsed.pathname);
+    if (isWin) {
+      if (parsed.hostname) {
+        return `\\\\${parsed.hostname}${decoded.replace(/\//g, '\\')}`;
+      }
+      return decoded.replace(/^\/([a-zA-Z]:\/)/, '$1').replace(/\//g, '\\');
+    }
+    return decoded;
+  }
+}
+
+function normalizeCliPath(filePath: string, platform: NodeJS.Platform): string {
+  if (platform === 'win32') {
+    let cleaned = filePath.replace(/^\/([a-zA-Z]:[\\/])/, '$1');
+    if (/^\\\\\?\\unc\\/i.test(cleaned)) {
+      cleaned = `\\\\${cleaned.slice(8)}`;
+    } else if (cleaned.startsWith('\\\\?\\')) {
+      cleaned = cleaned.slice(4);
+    }
+    return path.win32.normalize(cleaned).toLowerCase();
+  }
+  return path.posix.normalize(filePath);
+}
+
+export function isDirectCliExecution(
+  argvEntry: string | undefined,
+  moduleUrl: string = import.meta.url,
+  resolveRealPath: (p: string) => string = (p) => fsSync.realpathSync(p),
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (!argvEntry) return false;
+  const pathOps = platform === 'win32' ? path.win32 : path.posix;
+  const safeRealPath = (target: string): string => {
+    try {
+      return resolveRealPath(target);
+    } catch {
+      return pathOps.isAbsolute(target) ? target : path.resolve(target);
+    }
+  };
+  const modulePath = safeRealPath(moduleUrlToPath(moduleUrl, platform));
+  const entryPath = safeRealPath(argvEntry);
+  return normalizeCliPath(entryPath, platform) === normalizeCliPath(modulePath, platform);
 }
 
 export function buildCli(): Command {
@@ -54,7 +152,7 @@ export function buildCli(): Command {
     .description(
       'Adversarial AI Deliberation Engine — protocol-level anti-sycophancy, MCP Server & Trace Viewer',
     )
-    .version('0.2.0');
+    .version(PACKAGE_VERSION);
 
   program
     .command('run')
@@ -79,15 +177,12 @@ export function buildCli(): Command {
     .option('--model-a <model>', 'Override model for Agent A only')
     .option('--model-b <model>', 'Override model for Agent B only')
     .option('--json', 'Print final JSON summary to stdout instead of streaming events', false)
-    .action(async (question: string, opts) => {
+    .action(async (question: string, opts, command: Command) => {
       const preset = getPreset(opts.preset);
-      const explicitRounds = process.argv.includes('-r') || process.argv.includes('--max-rounds');
-      const maxRounds = opts.fast && !explicitRounds
-        ? 2
-        : parsePositiveInt(opts.maxRounds, '--max-rounds');
-      const maxGateRetries = parseNonNegativeInt(opts.maxGateRetries, '--max-gate-retries');
-      const settlementPhase = opts.fast ? true : Boolean(opts.settlement);
-      const compactLedger = opts.fast ? true : Boolean(opts.compact);
+      const { maxRounds, maxGateRetries, settlementPhase, compactLedger } = resolveRunOptions(
+        opts,
+        command,
+      );
       const maxTokens = undefined;
 
       const configs = loadProviderConfigs({
@@ -117,7 +212,7 @@ export function buildCli(): Command {
           compactLedger ? 'compact' : null,
         ].filter(Boolean).join(',');
         process.stdout.write(
-          `decrux v0.2.0 | preset=${preset.name} | maxRounds=${maxRounds} | flags=[${flags}] | A=${configs.agentA.model} vs B=${configs.agentB.model}\n`,
+          `decrux v${PACKAGE_VERSION} | preset=${preset.name} | maxRounds=${maxRounds} | flags=[${flags}] | A=${configs.agentA.model} vs B=${configs.agentB.model}\n`,
         );
       }
 
@@ -281,7 +376,7 @@ export function buildCli(): Command {
       });
 
       process.stdout.write(
-        `decrux Web Viewer v0.2.0 listening at ${running.url}\n` +
+        `decrux Web Viewer v${PACKAGE_VERSION} listening at ${running.url}\n` +
           `Target: ${resolvedTarget} (${runs.length} run${runs.length === 1 ? '' : 's'} discovered)\n` +
           `Press Ctrl+C to stop.\n`,
       );
@@ -296,13 +391,7 @@ export function buildCli(): Command {
   return program;
 }
 
-const isDirectExecution =
-  process.argv[1] !== undefined &&
-  (process.argv[1].endsWith('cli/index.ts') ||
-    process.argv[1].endsWith('cli/index.js') ||
-    process.argv[1].endsWith('decrux'));
-
-if (isDirectExecution) {
+if (isDirectCliExecution(process.argv[1])) {
   buildCli()
     .parseAsync(process.argv)
     .catch((err: unknown) => {

@@ -2168,4 +2168,121 @@ describe('DeliberationEngine', () => {
     expect(retryPrompt).toContain('[SETTLEMENT_RESPONSE_REQUIRED]');
     expect(retryPrompt).toContain('(targetable ledger IDs: CH2)');
   });
+
+  it('preserves explicit compactLedger=false, trims blank positions, persists unaddressedCruxNote, and rejects non-finite numeric config bounds', async () => {
+    const makeDraftProviders = () => {
+      const providerA = new MockProvider({
+        modelName: 'mock-a',
+        structuredResponses: [
+          {
+            positionSummary: 'Keep Postgres queue.',
+            claims: [
+              {
+                statement: 'Postgres SKIP LOCKED handles moderate queue volume cleanly.',
+                assumptions: ['Peak stays under 200 jobs/s'],
+                evidence: ['Current peak is 120 jobs/s'],
+                confidence: 0.8,
+              },
+            ],
+            keyAssumptions: [],
+          },
+          {
+            stanceSummary: 'Challenge Redis overhead.',
+            operations: [
+              {
+                op: 'CHALLENGE',
+                targetClaimId: 'C2',
+                flawType: 'tradeoff',
+                argument: 'Managed Redis adds another stateful dependency to monitor.',
+              },
+            ],
+            unaddressedCruxNote: 'Need 4-week burst telemetry to settle primary WAL headroom.',
+          },
+        ],
+      });
+      const providerB = new MockProvider({
+        modelName: 'mock-b',
+        structuredResponses: [
+          {
+            positionSummary: 'Keep Redis BullMQ.',
+            claims: [
+              {
+                statement: 'Managed Redis BullMQ isolates queue bursts from core Postgres.',
+                assumptions: ['Cloud Redis is available'],
+                evidence: ['Zero Redis incidents in 6 months'],
+                confidence: 0.8,
+              },
+            ],
+            keyAssumptions: [],
+          },
+          {
+            stanceSummary: 'Challenge Postgres write amplification.',
+            operations: [
+              {
+                op: 'CHALLENGE',
+                targetClaimId: 'C1',
+                flawType: 'edge_case',
+                argument: 'Monthly peak bursts double dead-tuple churn and vacuum pressure.',
+              },
+            ],
+          },
+        ],
+      });
+      return { providerA, providerB };
+    };
+
+    const { providerA, providerB } = makeDraftProviders();
+    const trace = await new DeliberationEngine({
+      question: 'Migrate BullMQ to Postgres SKIP LOCKED?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 1,
+      settlementPhase: false,
+      compactLedger: false,
+      positionA: '   ',
+      positionB: '  Keep managed Redis BullMQ  ',
+    }).run();
+
+    expect(trace.config.compactLedger).toBe(false);
+    expect(trace.config.settlementPhase).toBe(false);
+    expect(trace.config.positions).toEqual({ B: 'Keep managed Redis BullMQ' });
+    expect(trace.rounds[0]?.turns[0]?.attempts[0]?.unaddressedCruxNote).toBe(
+      'Need 4-week burst telemetry to settle primary WAL headroom.',
+    );
+    expect(trace.rounds[0]?.turns[1]?.attempts[0]?.unaddressedCruxNote).toBeUndefined();
+
+    // Non-finite numeric bounds must throw RangeError instead of running 0 rounds or hanging.
+    for (const badOpts of [
+      { maxRounds: Number.NaN },
+      { maxRounds: Number.POSITIVE_INFINITY },
+      { maxRounds: Number.NEGATIVE_INFINITY },
+      { maxGateRetries: Number.NaN },
+      { maxFormatRetries: Number.POSITIVE_INFINITY },
+    ]) {
+      const pair = makeDraftProviders();
+      await expect(
+        new DeliberationEngine({
+          question: 'Validate finite bounds?',
+          preset: getPreset('arch-review'),
+          providerA: pair.providerA,
+          providerB: pair.providerB,
+          ...badOpts,
+        }).run(),
+      ).rejects.toThrow(RangeError);
+    }
+
+    // Finite out-of-range or fractional bounds clamp/truncate safely to integer bounds.
+    const clampPair = makeDraftProviders();
+    const clampedTrace = await new DeliberationEngine({
+      question: 'Validate clamped bounds?',
+      preset: getPreset('arch-review'),
+      providerA: clampPair.providerA,
+      providerB: clampPair.providerB,
+      maxRounds: 0,
+      maxGateRetries: -2,
+    }).run();
+    expect(clampedTrace.config.maxRounds).toBe(1);
+    expect(clampedTrace.config.maxGateRetries).toBe(0);
+  });
 });

@@ -300,6 +300,7 @@ export interface TurnAttemptTrace {
   latencyMs: number;
   formatRetries: number;
   reasoningChars?: number;
+  unaddressedCruxNote?: string;
 }
 
 export interface TurnTrace {

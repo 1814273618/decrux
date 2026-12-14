@@ -92,6 +92,19 @@ function appendFeedbackToLastUserMessage(
   return [...next, { role: 'user', content: feedback }];
 }
 
+function resolveBoundedInt(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  label: string,
+): number {
+  if (value === undefined) return fallback;
+  if (!Number.isFinite(value)) {
+    throw new RangeError(`${label} must be a finite number, received ${String(value)}.`);
+  }
+  return Math.max(min, Math.trunc(value));
+}
+
 export class DeliberationEngine {
   private readonly options: DeliberationEngineOptions;
 
@@ -108,9 +121,14 @@ export class DeliberationEngine {
     const runId = crypto.randomUUID();
     const timestamp = new Date().toISOString();
 
-    const maxRounds = Math.max(1, this.options.maxRounds ?? 4);
-    const maxGateRetries = Math.max(0, this.options.maxGateRetries ?? 2);
-    const maxFormatRetries = Math.max(0, this.options.maxFormatRetries ?? 2);
+    const maxRounds = resolveBoundedInt(this.options.maxRounds, 4, 1, 'maxRounds');
+    const maxGateRetries = resolveBoundedInt(this.options.maxGateRetries, 2, 0, 'maxGateRetries');
+    const maxFormatRetries = resolveBoundedInt(
+      this.options.maxFormatRetries,
+      2,
+      0,
+      'maxFormatRetries',
+    );
     const settlementPhase = this.options.settlementPhase ?? false;
     const compactLedger = this.options.compactLedger ?? true;
     const signal = this.options.signal;
@@ -320,6 +338,9 @@ export class DeliberationEngine {
           latencyMs: result.latencyMs,
           formatRetries: result.formatRetries,
           reasoningChars: result.reasoningContent?.length,
+          ...(result.data.unaddressedCruxNote
+            ? { unaddressedCruxNote: result.data.unaddressedCruxNote }
+            : {}),
         });
 
         finalStanceSummary = result.data.stanceSummary;
@@ -554,6 +575,9 @@ export class DeliberationEngine {
       telemetry,
     });
 
+    const trimmedPositionA = this.options.positionA?.trim();
+    const trimmedPositionB = this.options.positionB?.trim();
+
     return {
       schemaVersion: '0.1.0',
       runId,
@@ -567,13 +591,13 @@ export class DeliberationEngine {
       config: {
         maxRounds,
         maxGateRetries,
-        ...(settlementPhase ? { settlementPhase: true } : {}),
-        ...(compactLedger ? { compactLedger: true } : {}),
-        ...(this.options.positionA || this.options.positionB
+        settlementPhase,
+        compactLedger,
+        ...(trimmedPositionA || trimmedPositionB
           ? {
               positions: {
-                ...(this.options.positionA ? { A: this.options.positionA } : {}),
-                ...(this.options.positionB ? { B: this.options.positionB } : {}),
+                ...(trimmedPositionA ? { A: trimmedPositionA } : {}),
+                ...(trimmedPositionB ? { B: trimmedPositionB } : {}),
               },
             }
           : {}),
