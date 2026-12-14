@@ -95,6 +95,7 @@ export class ClaimLedger {
       round,
       claimId: id,
       statement: claim.statement,
+      evidence: [...claim.evidence],
       confidence: claim.confidence,
       verified,
       tags,
@@ -171,6 +172,11 @@ export class ClaimLedger {
         `Invalid falsifierChallengeId ${op.falsifierChallengeId} for claim ${op.targetClaimId}`,
       );
     }
+    if (falsifier.status !== 'open' && falsifier.status !== 'rebutted') {
+      throw new Error(
+        `Cannot CONCEDE using already-resolved challenge ${falsifier.id} (status=${falsifier.status})`,
+      );
+    }
 
     target.status = 'conceded';
     target.concession = {
@@ -179,9 +185,12 @@ export class ClaimLedger {
       whatChanged: op.whatChanged.trim(),
     };
 
-    // Mark the falsifying challenge and any other open challenges on this killed claim as resolved.
+    // Mark the falsifying challenge (open or previously rebutted) and any other open challenges on this killed claim as resolved.
     for (const ch of this.challenges) {
-      if (ch.targetClaimId === target.id && ch.status === 'open') {
+      if (
+        ch.targetClaimId === target.id &&
+        (ch.status === 'open' || (ch.id === falsifier.id && ch.status === 'rebutted'))
+      ) {
         ch.status = 'conceded';
         ch.resolution = {
           round,
@@ -220,6 +229,11 @@ export class ClaimLedger {
         `Invalid triggerChallengeId ${op.triggerChallengeId} for claim ${op.targetClaimId}`,
       );
     }
+    if (trigger.status !== 'open' && trigger.status !== 'rebutted') {
+      throw new Error(
+        `Cannot REVISE using already-resolved challenge ${trigger.id} (status=${trigger.status})`,
+      );
+    }
 
     const revisedAssumptions = op.revisedAssumptions
       .map((a) => a.trim())
@@ -237,7 +251,7 @@ export class ClaimLedger {
     target.assumptions = revisedAssumptions;
     target.status = 'revised';
 
-    if (trigger.status === 'open') {
+    if (trigger.status === 'open' || trigger.status === 'rebutted') {
       trigger.status = 'revised';
       trigger.resolution = {
         round,
@@ -274,6 +288,11 @@ export class ClaimLedger {
     if (!challenge || challenge.targetClaimId !== target.id || challenge.author === agent) {
       throw new Error(
         `Invalid targetChallengeId ${op.targetChallengeId} for claim ${op.targetClaimId}`,
+      );
+    }
+    if (challenge.status !== 'open') {
+      throw new Error(
+        `Cannot DEFEND non-open challenge ${challenge.id} (status=${challenge.status})`,
       );
     }
 

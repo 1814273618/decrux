@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { determineVerdictStatus } from '../src/protocol/convergence.js';
 import { ClaimLedger } from '../src/protocol/ledger.js';
 
 describe('ClaimLedger', () => {
@@ -371,5 +372,125 @@ describe('ClaimLedger', () => {
     expect(fresh.statement).toBe('Original immutable statement.');
     expect(fresh.assumptions).toEqual(['Original assumption']);
     expect(fresh.tags).toEqual(['UNVERIFIED']);
+  });
+
+  it('transitions a previously rebutted challenge to revised on REVISE and conceded on CONCEDE so verdict and challenge status stay consistent', () => {
+    // 1. DEFEND -> REVISE must transition CH1 from rebutted to revised (allowing CONVERGED).
+    const reviseLedger = new ClaimLedger();
+    reviseLedger.addAssert('A', 0, {
+      statement: 'Keep single Postgres instance for queue workloads.',
+      assumptions: ['Queue churn < 200 jobs/s'],
+      evidence: ['Current volume is 120 jobs/s'],
+      confidence: 0.8,
+    });
+    reviseLedger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Monthly bursts double dead-tuple churn and stall autovacuum.',
+    });
+    reviseLedger.applyOperation('A', 1, {
+      op: 'DEFEND',
+      targetClaimId: 'C1',
+      targetChallengeId: 'CH1',
+      argument: 'Aggressive queue-table autovacuum keeps bloat below 20%.',
+      evidence: [],
+    });
+    expect(reviseLedger.getChallenge('CH1')?.status).toBe('rebutted');
+    expect(determineVerdictStatus(reviseLedger)).toBe('UNRESOLVED_SPLIT');
+
+    reviseLedger.applyOperation('A', 2, {
+      op: 'REVISE',
+      targetClaimId: 'C1',
+      triggerChallengeId: 'CH1',
+      revisedStatement: 'Keep Postgres queue only on a dedicated queue DB with burst-tested autovacuum.',
+      revisedAssumptions: ['Dedicated queue DB isolates primary', '4-week burst test passes'],
+    });
+    expect(reviseLedger.getChallenge('CH1')?.status).toBe('revised');
+    expect(reviseLedger.getChallenge('CH1')?.resolution?.action).toBe('REVISE');
+    expect(determineVerdictStatus(reviseLedger)).toBe('CONVERGED');
+
+    // 2. DEFEND -> CONCEDE citing CH1 must transition CH1 from rebutted to conceded.
+    const concedeLedger = new ClaimLedger();
+    concedeLedger.addAssert('A', 0, {
+      statement: 'Keep single Postgres instance for queue workloads.',
+      assumptions: ['Queue churn < 200 jobs/s'],
+      evidence: [],
+      confidence: 0.8,
+    });
+    concedeLedger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Monthly bursts double dead-tuple churn and stall autovacuum.',
+    });
+    concedeLedger.applyOperation('A', 1, {
+      op: 'DEFEND',
+      targetClaimId: 'C1',
+      targetChallengeId: 'CH1',
+      argument: 'Aggressive queue-table autovacuum keeps bloat below 20%.',
+      evidence: [],
+    });
+    concedeLedger.applyOperation('A', 2, {
+      op: 'CONCEDE',
+      targetClaimId: 'C1',
+      falsifierChallengeId: 'CH1',
+      whatChanged: 'Burst benchmark showed primary p99 latency regressed 35%, falsifying single-DB safety.',
+    });
+    expect(concedeLedger.getClaim('C1')?.status).toBe('conceded');
+    expect(concedeLedger.getChallenge('CH1')?.status).toBe('conceded');
+    expect(concedeLedger.getChallenge('CH1')?.resolution?.action).toBe('CONCEDE');
+  });
+
+  it('rejects direct ClaimLedger DEFEND mutations against non-open challenges', () => {
+    const ledger = new ClaimLedger();
+    ledger.addAssert('A', 0, {
+      statement: 'Keep modular monolith with module-owned schemas.',
+      assumptions: ['Team size under 25'],
+      evidence: ['CI import lint'],
+      confidence: 0.82,
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'tradeoff',
+      argument: 'Coupled deploys delay independent billing hotfixes.',
+    });
+    ledger.applyOperation('A', 1, {
+      op: 'REVISE',
+      targetClaimId: 'C1',
+      triggerChallengeId: 'CH1',
+      revisedStatement: 'Keep modular monolith with feature flags isolating hotfixes.',
+      revisedAssumptions: ['Team size under 25', 'Feature flags isolate rollouts'],
+    });
+
+    expect(() =>
+      ledger.applyOperation('A', 2, {
+        op: 'DEFEND',
+        targetClaimId: 'C1',
+        targetChallengeId: 'CH1',
+        argument: 'Attempting to overwrite an already revised challenge resolution.',
+        evidence: [],
+      }),
+    ).toThrow(/non-open challenge CH1/i);
+
+    expect(() =>
+      ledger.applyOperation('A', 2, {
+        op: 'REVISE',
+        targetClaimId: 'C1',
+        triggerChallengeId: 'CH1',
+        revisedStatement: 'Attempting to revise using an already-revised challenge.',
+        revisedAssumptions: ['Team size under 25'],
+      }),
+    ).toThrow(/already-resolved challenge CH1/i);
+
+    expect(() =>
+      ledger.applyOperation('A', 2, {
+        op: 'CONCEDE',
+        targetClaimId: 'C1',
+        falsifierChallengeId: 'CH1',
+        whatChanged: 'Attempting to concede using an already-revised challenge.',
+      }),
+    ).toThrow(/already-resolved challenge CH1/i);
   });
 });

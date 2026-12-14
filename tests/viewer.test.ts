@@ -247,4 +247,332 @@ describe('Local Web Viewer (discovery, replay, HTTP API)', () => {
     sseController.abort();
     await reader.cancel().catch(() => {});
   });
+
+  it('preserves Phase 0 initial evidence during Step 0 replay even when a later DEFEND echoes the same evidence (new and legacy traces)', async () => {
+    const providerA = new MockProvider({
+      modelName: 'mock-a',
+      structuredResponses: [
+        {
+          positionSummary: 'Keep Postgres SKIP LOCKED for moderate queue volume.',
+          claims: [
+            {
+              statement: 'Postgres SKIP LOCKED handles 200 jobs/s with tuned autovacuum.',
+              assumptions: ['Dedicated queue table tuning'],
+              evidence: ['Bench 200 jobs/s under 2x burst'],
+              confidence: 0.82,
+            },
+          ],
+          keyAssumptions: ['Dedicated queue table tuning'],
+        },
+        // Round 1: challenge C2
+        {
+          stanceSummary: 'Challenge Redis durability claim.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'assumption',
+              argument: 'Async Redis replication still risks dropping the last second of writes.',
+            },
+          ],
+        },
+        // Round 2: DEFEND C1 against CH2 echoing the EXACT Phase 0 evidence plus one new evidence item
+        {
+          stanceSummary: 'Defend C1 with benchmark and WAL report.',
+          operations: [
+            {
+              op: 'DEFEND',
+              targetClaimId: 'C1',
+              targetChallengeId: 'CH2',
+              argument: 'Four-week shadow benchmark showed stable p99 under 2x peak bursts.',
+              evidence: ['Bench 200 jobs/s under 2x burst', 'Shadow WAL overhead stayed under 5%'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'tradeoff',
+              argument: 'Running Redis Sentinel adds another pager rotation surface.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      modelName: 'mock-b',
+      structuredResponses: [
+        {
+          positionSummary: 'Keep managed Redis BullMQ.',
+          claims: [
+            {
+              statement: 'Managed Redis BullMQ protects primary Postgres from write amplification.',
+              assumptions: ['Redis failover window is acceptable'],
+              evidence: ['Existing production BullMQ telemetry'],
+              confidence: 0.8,
+            },
+          ],
+          keyAssumptions: ['Redis failover window is acceptable'],
+        },
+        // Round 1: revise C2 for CH1 and challenge C1 (CH2)
+        {
+          stanceSummary: 'Add AOF caveat and challenge Postgres bloat.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH1',
+              revisedStatement: 'Managed Redis BullMQ with AOF everysec and idempotent consumers protects Postgres.',
+              revisedAssumptions: ['Consumers enforce idempotency keys'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'edge_case',
+              argument: 'Peak bursts can cause dead-tuple bloat and autovacuum lag on primary.',
+            },
+          ],
+        },
+        // Round 2: revise C2 for CH3 and challenge C1 (Round 2 requires a challenge after CH2 was rebutted)
+        {
+          stanceSummary: 'Note managed Redis removes Sentinel paging and probe Postgres backup impact.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH3',
+              revisedStatement: 'Cloud-managed Redis with AOF everysec avoids self-managed Sentinel paging while protecting Postgres.',
+              revisedAssumptions: ['Consumers enforce idempotency keys', 'Cloud-managed Redis is available'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'tradeoff',
+              argument: 'Queue table WAL growth still lengthens primary database backup and restore windows.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const engine = new DeliberationEngine({
+      question: 'Migrate BullMQ to Postgres SKIP LOCKED?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 2,
+      settlementPhase: false,
+    });
+
+    const trace = await engine.run();
+    const timeline = buildReplayTimeline(trace);
+
+    const step0C1 = timeline.steps[0]!.ledgerSnapshot.claims.find((c) => c.id === 'C1')!;
+    expect(step0C1.verified).toBe(true);
+    expect(step0C1.evidence).toEqual(['Bench 200 jobs/s under 2x burst']);
+
+    const finalStepC1 = timeline.steps[timeline.steps.length - 1]!.ledgerSnapshot.claims.find(
+      (c) => c.id === 'C1',
+    )!;
+    expect(finalStepC1.evidence).toEqual([
+      'Bench 200 jobs/s under 2x burst',
+      'Shadow WAL overhead stayed under 5%',
+    ]);
+
+    // Legacy v0.1.0 trace compatibility:
+    // 1) When ASSERT omits `evidence` and DEFEND passes [E1, E2] (echoing E1 + adding E2),
+    //    Step 0 must keep ONLY E1 (must not leak E2 into Step 0) and final step must match [E1, E2].
+    const legacyTrace = structuredClone(trace);
+    for (const op of legacyTrace.blindDrafts.A.appliedOperations) {
+      if (op.op === 'ASSERT' && 'evidence' in op) {
+        delete (op as { evidence?: string[] }).evidence;
+      }
+    }
+    const legacyTimeline = buildReplayTimeline(legacyTrace);
+    const legacyStep0C1 = legacyTimeline.steps[0]!.ledgerSnapshot.claims.find((c) => c.id === 'C1')!;
+    expect(legacyStep0C1.verified).toBe(true);
+    expect(legacyStep0C1.evidence).toEqual(['Bench 200 jobs/s under 2x burst']);
+    const legacyFinalC1 = legacyTimeline.steps[legacyTimeline.steps.length - 1]!.ledgerSnapshot.claims.find(
+      (c) => c.id === 'C1',
+    )!;
+    expect(legacyFinalC1.evidence).toEqual([
+      'Bench 200 jobs/s under 2x burst',
+      'Shadow WAL overhead stayed under 5%',
+    ]);
+
+    // 2) When legacy Phase 0 had [E1, E2] and DEFEND echoed E1 + added E3, Step 0 preserves [E1, E2]
+    //    and final step preserves exact [E1, E2, E3] order.
+    const legacyOrderTrace = structuredClone(legacyTrace);
+    legacyOrderTrace.finalLedger.claims[0]!.evidence = [
+      'Bench 200 jobs/s under 2x burst',
+      'Initial prod telemetry',
+      'Shadow WAL overhead stayed under 5%',
+    ];
+    const orderTimeline = buildReplayTimeline(legacyOrderTrace);
+    expect(orderTimeline.steps[0]!.ledgerSnapshot.claims.find((c) => c.id === 'C1')!.evidence).toEqual([
+      'Bench 200 jobs/s under 2x burst',
+      'Initial prod telemetry',
+    ]);
+    expect(
+      orderTimeline.steps[orderTimeline.steps.length - 1]!.ledgerSnapshot.claims.find(
+        (c) => c.id === 'C1',
+      )!.evidence,
+    ).toEqual([
+      'Bench 200 jobs/s under 2x burst',
+      'Initial prod telemetry',
+      'Shadow WAL overhead stayed under 5%',
+    ]);
+  });
+
+  it('keeps replay challenge states and telemetry synchronized across cross-round DEFEND -> REVISE and DEFEND -> CONCEDE', async () => {
+    const providerA = new MockProvider({
+      modelName: 'mock-a',
+      structuredResponses: [
+        {
+          positionSummary: 'Adopt Postgres queue.',
+          claims: [
+            {
+              statement: 'Single Postgres queue handles all jobs without extra services.',
+              assumptions: ['No burst amplification'],
+              evidence: ['Low steady load'],
+              confidence: 0.8,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1: challenge C2 (CH1)
+        {
+          stanceSummary: 'Challenge Redis cost.',
+          operations: [
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'tradeoff',
+              argument: 'Dedicated Redis cluster adds operational surface for a small team.',
+            },
+          ],
+        },
+        // Round 2: defend CH2 (rebutted) and challenge C2 again
+        {
+          stanceSummary: 'Defend C1 against bloat and probe Redis durability.',
+          operations: [
+            {
+              op: 'DEFEND',
+              targetClaimId: 'C1',
+              targetChallengeId: 'CH2',
+              argument: 'Autovacuum tuning on a partitioned table limits dead-tuple accumulation.',
+              evidence: ['Partitioned queue vacuum benchmark'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'assumption',
+              argument: 'Async failover can still lose recent enqueued jobs without outbox.',
+            },
+          ],
+        },
+        // Round 3: reconsider previously rebutted CH2 -> CONCEDE C1 via CH2
+        {
+          stanceSummary: 'Conceding C1 after reconsidering shared blast radius in CH2.',
+          operations: [
+            {
+              op: 'CONCEDE',
+              targetClaimId: 'C1',
+              falsifierChallengeId: 'CH2',
+              whatChanged: 'Shared primary blast radius under monthly bursts falsifies running queue on primary DB.',
+            },
+          ],
+        },
+      ],
+    });
+
+    const providerB = new MockProvider({
+      modelName: 'mock-b',
+      structuredResponses: [
+        {
+          positionSummary: 'Keep managed Redis.',
+          claims: [
+            {
+              statement: 'Managed Redis isolates queue bursts from primary Postgres.',
+              assumptions: ['Cloud Redis is available'],
+              evidence: ['Current production stability'],
+              confidence: 0.82,
+            },
+          ],
+          keyAssumptions: [],
+        },
+        // Round 1: defend CH1 (rebutted) and challenge C1 (CH2)
+        {
+          stanceSummary: 'Defend managed Redis ops and challenge Postgres blast radius.',
+          operations: [
+            {
+              op: 'DEFEND',
+              targetClaimId: 'C2',
+              targetChallengeId: 'CH1',
+              argument: 'Managed cloud Redis offloads patching and failover from the team.',
+              evidence: ['Zero Redis pages in last 6 months'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'edge_case',
+              argument: 'Monthly burst write churn hits the primary DB connection pool and WAL.',
+            },
+          ],
+        },
+        // Round 2: reconsider previously rebutted CH1 -> REVISE C2 via CH1, resolve CH3, and challenge C1 (CH4)
+        {
+          stanceSummary: 'Revising C2 to acknowledge operational bounds and outbox pairing while probing backup windows.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH1',
+              revisedStatement: 'Cloud-managed Redis isolates queue bursts with bounded ops cost when paired with shared templates.',
+              revisedAssumptions: ['Cloud Redis is available', 'Shared IaC templates exist'],
+            },
+            {
+              op: 'REVISE',
+              targetClaimId: 'C2',
+              triggerChallengeId: 'CH3',
+              revisedStatement: 'Cloud-managed Redis with conditional outbox isolates queue bursts and prevents failover job loss.',
+              revisedAssumptions: ['Cloud Redis is available', 'Atomic paths use outbox'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'tradeoff',
+              argument: 'Queue row churn also slows primary point-in-time recovery during incidents.',
+            },
+          ],
+        },
+        // Round 3: no objections
+        {
+          stanceSummary: 'All challenges resolved cleanly.',
+          operations: [],
+        },
+      ],
+    });
+
+    const engine = new DeliberationEngine({
+      question: 'Single Postgres queue vs managed Redis?',
+      preset: getPreset('arch-review'),
+      providerA,
+      providerB,
+      maxRounds: 3,
+      settlementPhase: false,
+    });
+
+    const trace = await engine.run();
+    const timeline = buildReplayTimeline(trace);
+    const finalStep = timeline.steps[timeline.steps.length - 1]!;
+
+    // CH1 transitioned rebutted -> revised; CH2 transitioned rebutted -> conceded (and CH4 closed by CONCEDE on C1)!
+    expect(trace.telemetry.rebuttedChallenges).toBe(0);
+    expect(trace.telemetry.revisedChallenges).toBe(2);
+    expect(trace.telemetry.concededChallenges).toBe(2);
+    expect(trace.verdictStatus).toBe('CONVERGED');
+    expect(finalStep.ledgerSnapshot.challenges.map((ch) => [ch.id, ch.status])).toEqual(
+      trace.finalLedger.challenges.map((ch) => [ch.id, ch.status]),
+    );
+  });
 });

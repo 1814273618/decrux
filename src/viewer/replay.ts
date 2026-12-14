@@ -67,8 +67,10 @@ function sumUsage(items: TokenUsage[]): TokenUsage {
 export function buildReplayTimeline(trace: DeliberationTrace): ReplayTimeline {
   const finalClaimMap = new Map(trace.finalLedger.claims.map((c) => [c.id, c]));
 
-  // Collect evidence strings that were only added later during DEFEND ops so initial ASSERT
-  // snapshots preserve the exact pre-DEFEND verification state.
+  const normalizeEv = (s: string) => s.trim().toLowerCase().replace(/[。.;；,，\s]+$/g, '');
+
+  // Collect evidence strings added during DEFEND ops as a fallback for legacy v0.1.0 traces
+  // whose ASSERT records predate storing initial `evidence`.
   const defendEvidenceByClaim = new Map<string, Set<string>>();
   for (const round of trace.rounds) {
     for (const turn of round.turns) {
@@ -80,7 +82,10 @@ export function buildReplayTimeline(trace: DeliberationTrace): ReplayTimeline {
             defendEvidenceByClaim.set(op.targetClaimId, set);
           }
           for (const ev of op.evidence) {
-            set.add(ev.trim());
+            const norm = normalizeEv(ev);
+            if (norm.length > 0) {
+              set.add(norm);
+            }
           }
         }
       }
@@ -101,10 +106,26 @@ export function buildReplayTimeline(trace: DeliberationTrace): ReplayTimeline {
         const initialAssumptions = firstRev
           ? [...firstRev.previousAssumptions]
           : [...(finalClaim?.assumptions ?? [])];
-        const addedLater = defendEvidenceByClaim.get(op.claimId);
-        const initialEvidence = (finalClaim?.evidence ?? []).filter(
-          (ev) => !addedLater?.has(ev.trim()),
-        );
+        let initialEvidence: string[];
+        if (Array.isArray(op.evidence)) {
+          initialEvidence = [...op.evidence];
+        } else {
+          const addedLater = defendEvidenceByClaim.get(op.claimId);
+          const finalEv = finalClaim?.evidence ?? [];
+          // ClaimLedger evidence is append-only, so Phase 0 evidence forms a contiguous prefix of finalEv.
+          let lastInitialIdx = -1;
+          for (let i = 0; i < finalEv.length; i++) {
+            if (!addedLater?.has(normalizeEv(finalEv[i]!))) {
+              lastInitialIdx = i;
+            }
+          }
+          initialEvidence =
+            lastInitialIdx >= 0
+              ? finalEv.slice(0, lastInitialIdx + 1)
+              : op.verified && finalEv.length > 0
+                ? [finalEv[0]!]
+                : [];
+        }
 
         const claim: Claim = {
           id: op.claimId,
@@ -151,7 +172,10 @@ export function buildReplayTimeline(trace: DeliberationTrace): ReplayTimeline {
           };
         }
         for (const ch of liveChallenges) {
-          if (ch.targetClaimId === op.targetClaimId && ch.status === 'open') {
+          if (
+            ch.targetClaimId === op.targetClaimId &&
+            (ch.status === 'open' || (ch.id === op.falsifierChallengeId && ch.status === 'rebutted'))
+          ) {
             ch.status = 'conceded';
             ch.resolution = {
               round: op.round,
@@ -180,7 +204,7 @@ export function buildReplayTimeline(trace: DeliberationTrace): ReplayTimeline {
           claim.status = 'revised';
         }
         const trigger = challengeIndex.get(op.triggerChallengeId);
-        if (trigger && trigger.status === 'open') {
+        if (trigger && (trigger.status === 'open' || trigger.status === 'rebutted')) {
           trigger.status = 'revised';
           trigger.resolution = {
             round: op.round,
@@ -195,7 +219,6 @@ export function buildReplayTimeline(trace: DeliberationTrace): ReplayTimeline {
       case 'DEFEND': {
         const claim = claimIndex.get(op.targetClaimId);
         if (claim && op.evidence.length > 0) {
-          const normalizeEv = (s: string) => s.trim().toLowerCase().replace(/[。.;；,，\s]+$/g, '');
           const existingNorm = new Set(claim.evidence.map(normalizeEv));
           for (const item of op.evidence) {
             const norm = normalizeEv(item);
