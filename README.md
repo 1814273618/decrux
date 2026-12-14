@@ -1,5 +1,9 @@
 # decrux
 
+[![CI](https://github.com/1814273618/decrux/actions/workflows/ci.yml/badge.svg)](https://github.com/1814273618/decrux/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](./package.json)
+
 > **Adversarial AI Deliberation Engine** — Protocol-level anti-sycophancy, Closing Settlement Phase, MCP Server, interactive Trace Viewer, and Git-ready decision artifacts.
 
 `decrux` is not a multi-AI chatroom. It is a structured adversarial deliberation engine that forces independent AI stances through a typed **Claim Ledger**, enforces a programmatic **Anti-Sycophancy Gate**, prevents last-word ambushes via a **Closing Settlement Phase**, breaks stagnation loops automatically, and compiles multi-round cross-examination into auditable, Git/PR-ready decision artifacts (`decision.md` + `trace.json`).
