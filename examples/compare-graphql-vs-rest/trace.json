@@ -1,0 +1,2049 @@
+{
+  "schemaVersion": "0.1.0",
+  "runId": "53634e4b-cbfb-4c7d-88d0-e65e20c17743",
+  "timestamp": "2026-12-14T11:34:35.778Z",
+  "question": "Should a 25-engineer SaaS platform with web, iOS, and third-party API consumers adopt GraphQL Federation or keep typed OpenAPI REST BFFs?",
+  "preset": "arch-review",
+  "models": {
+    "agentA": "deepseek-v4.1-flash",
+    "agentB": "deepseek-v4.1-flash"
+  },
+  "config": {
+    "maxRounds": 3,
+    "maxGateRetries": 2,
+    "settlementPhase": true,
+    "compactLedger": true,
+    "positions": {
+      "A": "Adopt GraphQL Federation to unify multi-client schema composition and eliminate BFF DTO duplication",
+      "B": "Keep typed OpenAPI REST BFFs for HTTP CDN caching, predictable query cost, and simpler gateway operations"
+    },
+    "hasSharedContext": false,
+    "hasPrivateContextA": false,
+    "hasPrivateContextB": false
+  },
+  "blindDrafts": {
+    "A": {
+      "agent": "A",
+      "positionSummary": "Adopt GraphQL Federation incrementally: a single composed supergraph owned by domain teams removes per-client DTO duplication across web, iOS, and partner API, and the two headline objections — query cost and CDN caching — are solved by persisted-query allowlisting and per-field cache hints rather than by staying on REST BFFs. It wins when client data needs diverge and schema churn is high; it loses when the public contract is frozen and responses are overwhelmingly cacheable static content.",
+      "keyAssumptions": [
+        "Boundary condition where this wins: high schema churn, divergent client data needs, domain-aligned teams, and a first-party client fleet that can be migrated to persisted operations.",
+        "Boundary condition where the opponent wins: a frozen public API contract, mostly anonymous cacheable content, and no existing GraphQL operational experience on a 25-person team.",
+        "Migration is incremental and reversible: one subgraph behind a stateless router, REST BFFs retained for third-party consumers, gateway removable by DNS/routing change.",
+        "The real cost driver is duplicated contract maintenance across three surfaces, not gateway CPU; a 25-engineer org can absorb one router's on-call surface if schema checks are automated."
+      ],
+      "appliedOperations": [
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C1",
+          "statement": "With three consumer surfaces, typed OpenAPI BFFs force the same DTO to be redefined and re-versioned per surface; a composed supergraph defines each type once, so schema-change cost scales with domains, not with clients.",
+          "confidence": 0.72,
+          "verified": false,
+          "tags": [
+            "UNVERIFIED"
+          ]
+        },
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C2",
+          "statement": "Federation lets each domain team own, version, and deploy its own subgraph independently, whereas a BFF-per-client topology requires coordinated multi-repo edits for every cross-cutting field addition.",
+          "confidence": 0.68,
+          "verified": false,
+          "tags": [
+            "UNVERIFIED"
+          ]
+        },
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C3",
+          "statement": "Query-cost unpredictability is a configuration gap, not an architectural property: persisted-query allowlisting plus depth and complexity limits bound federated cost as tightly as fixed REST endpoints, while also shrinking the attack surface.",
+          "confidence": 0.6,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C4",
+          "statement": "The CDN-caching objection is a per-operation tradeoff, not a lost capability: persisted GET queries plus @cacheControl hints restore edge caching for the read-heavy public subset, and the gateway can be introduced behind one subgraph first, keeping REST BFFs for the frozen partner contract.",
+          "confidence": 0.55,
+          "verified": false,
+          "tags": [
+            "UNVERIFIED"
+          ]
+        }
+      ],
+      "usage": {
+        "promptTokens": 559,
+        "completionTokens": 1799,
+        "totalTokens": 2358,
+        "reasoningTokens": 963
+      },
+      "latencyMs": 8726,
+      "formatRetries": 0,
+      "reasoningChars": 4335
+    },
+    "B": {
+      "agent": "B",
+      "positionSummary": "Keep typed OpenAPI REST BFFs: stable URL-addressable endpoints preserve CDN caching, bound query cost by construction, and avoid the gateway/schema-registry operational surface that Federation adds — this wins whenever read traffic is cacheable and third-party contracts must stay stable.",
+      "keyAssumptions": [
+        "Read-heavy, cacheable traffic is a material fraction of total load",
+        "Third-party API contracts are public and slow to change",
+        "No dedicated platform team owns a graph gateway and schema registry",
+        "Client query shapes are largely known in advance and can be encoded as BFF endpoints",
+        "Tail latency and on-call burden are weighted above client-side query flexibility"
+      ],
+      "appliedOperations": [
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C5",
+          "statement": "REST GET endpoints keyed by URL are cacheable at the CDN edge; GraphQL POST queries are not cacheable by default, so Federation shifts read traffic to origin unless persisted queries are mandated.",
+          "confidence": 0.8,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C6",
+          "statement": "OpenAPI endpoints have fixed server-authored query shapes, so cost is bounded and capacity-planable; GraphQL clients compose arbitrary nested queries, making cost unbounded without enforced limits.",
+          "confidence": 0.78,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C7",
+          "statement": "Federation adds a gateway, schema composition/registry, and cross-subgraph entity resolution, increasing deployable units and paging surfaces versus a typed BFF per client.",
+          "confidence": 0.75,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C8",
+          "statement": "Third-party consumers pin public contracts; moving them from typed OpenAPI to Federation requires parallel-run and versioned migration, and breaking changes are externally visible and hard to roll back.",
+          "confidence": 0.72,
+          "verified": true,
+          "tags": []
+        }
+      ],
+      "usage": {
+        "promptTokens": 564,
+        "completionTokens": 1756,
+        "totalTokens": 2320,
+        "reasoningTokens": 867
+      },
+      "latencyMs": 8300,
+      "formatRetries": 0,
+      "reasoningChars": 4207
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "turns": [
+        {
+          "round": 1,
+          "agent": "A",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "Federation remains the right target architecture for three overlapping client surfaces, but I now scope the win to explicit boundary conditions; B's cost-boundedness and operational-complexity claims rest on assumptions, not mechanisms.",
+              "operations": [
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C6",
+                  "flawType": "assumption",
+                  "argument": "Fixed shape doesn't bound cost: BFF endpoints already take filter/sort/page params, and each new screen adds a reviewed plan, so review burden scales with clients x screens; GraphQL cost limits are one uniform mechanism.",
+                  "counterEvidence": "REST clients routinely fan out 5-10 calls per screen, so aggregate origin load is caller-chosen in REST too; depth/complexity limits are enforced once at the router rather than re-derived per endpoint."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C7",
+                  "flawType": "tradeoff",
+                  "argument": "Deployable count may not rise: the router is one stateless deployable replacing N BFFs, and subgraphs are the existing services; composition errors are caught in CI schema checks, not at runtime.",
+                  "counterEvidence": "Apollo Router and WunderGraph Cosmo ship as single stateless containers; rover subgraph check / Cosmo schema checks block breaking compositions pre-merge, making gateway failure modes symmetric with a shared BFF."
+                },
+                {
+                  "statement": "Realistic adoption cost for 25 engineers: ~0.5-1 FTE platform owner plus 6-10 weeks to first production subgraph, versus the recurring cost of three BFF codebases; the honest comparison is maintenance, not one-time setup.",
+                  "assumptions": [
+                    "Existing services can be exposed as subgraphs or via REST connectors without rewrites",
+                    "One engineer can own router plus schema registry part-time after initial setup"
+                  ],
+                  "evidence": [
+                    "Apollo Federation REST connector and WunderGraph Cosmo both support incremental subgraph adoption",
+                    "The router is configuration, not application code, so it adds no product-domain logic to maintain"
+                  ],
+                  "confidence": 0.6,
+                  "op": "ASSERT"
+                },
+                {
+                  "statement": "Federation wins only if at least 2 of 3 hold: domain-aligned team ownership, a named router/registry owner, and first-party clients movable to persisted operations; if fewer hold, typed OpenAPI BFFs are the correct call.",
+                  "assumptions": [
+                    "These three are the binding constraints, not schema size or query volume",
+                    "Third-party API consumers stay on a frozen OpenAPI contract regardless of the outcome"
+                  ],
+                  "evidence": [
+                    "Federation's benefits (independent subgraph deploys, single type definition) all derive from domain ownership; without it composition becomes a coordination tax"
+                  ],
+                  "confidence": 0.7,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 2259,
+                "completionTokens": 2588,
+                "totalTokens": 4847,
+                "reasoningTokens": 1889
+              },
+              "latencyMs": 10886,
+              "formatRetries": 0,
+              "reasoningChars": 8252
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 1,
+              "challengeId": "CH1",
+              "targetClaimId": "C6",
+              "flawType": "assumption",
+              "argument": "Fixed shape doesn't bound cost: BFF endpoints already take filter/sort/page params, and each new screen adds a reviewed plan, so review burden scales with clients x screens; GraphQL cost limits are one uniform mechanism.",
+              "counterEvidence": "REST clients routinely fan out 5-10 calls per screen, so aggregate origin load is caller-chosen in REST too; depth/complexity limits are enforced once at the router rather than re-derived per endpoint."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 1,
+              "challengeId": "CH2",
+              "targetClaimId": "C7",
+              "flawType": "tradeoff",
+              "argument": "Deployable count may not rise: the router is one stateless deployable replacing N BFFs, and subgraphs are the existing services; composition errors are caught in CI schema checks, not at runtime.",
+              "counterEvidence": "Apollo Router and WunderGraph Cosmo ship as single stateless containers; rover subgraph check / Cosmo schema checks block breaking compositions pre-merge, making gateway failure modes symmetric with a shared BFF."
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 1,
+              "claimId": "C9",
+              "statement": "Realistic adoption cost for 25 engineers: ~0.5-1 FTE platform owner plus 6-10 weeks to first production subgraph, versus the recurring cost of three BFF codebases; the honest comparison is maintenance, not one-time setup.",
+              "confidence": 0.6,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 1,
+              "claimId": "C10",
+              "statement": "Federation wins only if at least 2 of 3 hold: domain-aligned team ownership, a named router/registry owner, and first-party clients movable to persisted operations; if fewer hold, typed OpenAPI BFFs are the correct call.",
+              "confidence": 0.7,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        },
+        {
+          "round": 1,
+          "agent": "B",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "Hold typed OpenAPI REST BFFs. Federation's wins are conditional on three things Agent A has asserted but not evidenced: domain-aligned ownership, first-party clients locked to persisted operations, and a partner allowlist with enforced cost budgets. Absent all three, Federation converts contained, capacity-planable REST failure modes into a shared global schema plus an unbounded external query surface — at 25 engineers with no platform team, that is a net loss. My position wins where: external partners cannot be force-upgraded, read traffic is largely user-scoped, and no dedicated router/registry owner exists.",
+              "operations": [
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C1",
+                  "flawType": "assumption",
+                  "argument": "Duplication relocates, not vanishes: per-surface field sets, scopes and deprecation windows become nullable fields and @include branches in the supergraph. OpenAPI DTOs can be codegen'd from one shared spec.",
+                  "counterEvidence": "openapi-generator / TypeSpec / shared model packages generate per-client DTOs from a single contract, so 'redefined per surface' is a tooling choice, not a REST property."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C3",
+                  "flawType": "edge_case",
+                  "argument": "Allowlisting bounds cost only for clients you control; third parties need per-partner operation registries and budgets — a bespoke quota system. Cost limits cap planner work, not subgraph fan-out.",
+                  "counterEvidence": "A public GraphQL API's whole value is open schema access; forcing partners into a curated allowlist contradicts the stated benefit and adds a release process per partner."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C4",
+                  "flawType": "tradeoff",
+                  "argument": "Persisted GET restores cacheability, not hit ratio: the key is query ID + full variable set, so any user-scoped variable explodes key cardinality. REST path-keyed public endpoints keep that benefit without a registry.",
+                  "counterEvidence": "@cacheControl sets response headers; it does not make variables part of a low-cardinality cache key. The metric to compare is hit ratio, not cacheability."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C9",
+                  "flawType": "factual",
+                  "argument": "Omits entity reference resolvers per subgraph, gateway auth/rate-limit/tracing parity, registry on-call, and dual-running REST for partners. 'Router is configuration' fails once auth directives and error mapping land.",
+                  "counterEvidence": "Entity reference resolvers are hand-written code per subgraph; gateway-level tracing to debug partial failures is a build, not a config flag."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C10",
+                  "flawType": "logical",
+                  "argument": "Rule omits a fourth constraint: partners on frozen OpenAPI mean the REST surface never retires, so Federation is additive cost, not replacement. Dual stacks are the default outcome, not an edge case.",
+                  "counterEvidence": "C8 already concedes rollback requires retaining the REST layer; C10 then treats that retained layer as free."
+                },
+                {
+                  "statement": "Composition inverts the autonomy it promises: once the supergraph is the contract, any subgraph change touching a shared entity needs cross-team schema review, converting independent deploys into a global coordination lock at 25 engineers.",
+                  "assumptions": [
+                    "Shared entities (user, account, billing) are referenced by 2+ subgraphs",
+                    "No dedicated platform team exists to arbitrate schema-review latency"
+                  ],
+                  "evidence": [
+                    "Mechanism: composition validation is global — a subgraph PR blocks on the composed schema, not on its own repo",
+                    "Mechanism: @key entity field ownership must be negotiated per field, a standing cross-team dependency"
+                  ],
+                  "confidence": 0.68,
+                  "op": "ASSERT"
+                },
+                {
+                  "statement": "Before adopting, measure the user-scoped share of read traffic: if it exceeds ~50%, CDN offload is small under both architectures and the decision collapses to schema ownership and ops cost — where REST BFFs win at this team size.",
+                  "assumptions": [
+                    "Read traffic mix is measurable from existing CDN/access logs within a week",
+                    "Cache hit ratio, not cacheability, is the metric that drives origin load"
+                  ],
+                  "evidence": [
+                    "Mechanism: persisted-query cache keys include the full variable set, so user-scoped variables produce near-unique keys",
+                    "Mechanism: path-keyed REST endpoints without user-scoped variables retain high hit ratio on the public subset"
+                  ],
+                  "confidence": 0.7,
+                  "op": "ASSERT"
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C6",
+                  "triggerChallengeId": "CH1",
+                  "revisedStatement": "Per-request cost is bounded and capacity-planable under REST, but aggregate origin load is caller-chosen in both models; the real differentiator is variance and tail predictability, not total volume.",
+                  "revisedAssumptions": [
+                    "BFF endpoints are screen-shaped, so per-request plans are reviewed and stable",
+                    "REST clients fan out several calls per screen, so aggregate load is not inherently lower",
+                    "Tail-latency SLOs matter more than client query flexibility for this product"
+                  ]
+                },
+                {
+                  "op": "DEFEND",
+                  "targetClaimId": "C7",
+                  "targetChallengeId": "CH2",
+                  "argument": "Subgraphs aren't existing services: each needs @key fields and reference resolvers, and the registry is a new control-plane dependency with its own CI gate and on-call. CI catches breaking compositions, not partial failures.",
+                  "evidence": [
+                    "Mechanism: entity reference resolvers are new per-subgraph code, not configuration",
+                    "Mechanism: the router is one deployable, but the schema registry is a separate control-plane service or vendor with its own auth and failure surface"
+                  ]
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 2770,
+                "completionTokens": 5555,
+                "totalTokens": 8325,
+                "reasoningTokens": 4122
+              },
+              "latencyMs": 22508,
+              "formatRetries": 0,
+              "reasoningChars": 18140
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 1,
+              "challengeId": "CH3",
+              "targetClaimId": "C1",
+              "flawType": "assumption",
+              "argument": "Duplication relocates, not vanishes: per-surface field sets, scopes and deprecation windows become nullable fields and @include branches in the supergraph. OpenAPI DTOs can be codegen'd from one shared spec.",
+              "counterEvidence": "openapi-generator / TypeSpec / shared model packages generate per-client DTOs from a single contract, so 'redefined per surface' is a tooling choice, not a REST property."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 1,
+              "challengeId": "CH4",
+              "targetClaimId": "C3",
+              "flawType": "edge_case",
+              "argument": "Allowlisting bounds cost only for clients you control; third parties need per-partner operation registries and budgets — a bespoke quota system. Cost limits cap planner work, not subgraph fan-out.",
+              "counterEvidence": "A public GraphQL API's whole value is open schema access; forcing partners into a curated allowlist contradicts the stated benefit and adds a release process per partner."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 1,
+              "challengeId": "CH5",
+              "targetClaimId": "C4",
+              "flawType": "tradeoff",
+              "argument": "Persisted GET restores cacheability, not hit ratio: the key is query ID + full variable set, so any user-scoped variable explodes key cardinality. REST path-keyed public endpoints keep that benefit without a registry.",
+              "counterEvidence": "@cacheControl sets response headers; it does not make variables part of a low-cardinality cache key. The metric to compare is hit ratio, not cacheability."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 1,
+              "challengeId": "CH6",
+              "targetClaimId": "C9",
+              "flawType": "factual",
+              "argument": "Omits entity reference resolvers per subgraph, gateway auth/rate-limit/tracing parity, registry on-call, and dual-running REST for partners. 'Router is configuration' fails once auth directives and error mapping land.",
+              "counterEvidence": "Entity reference resolvers are hand-written code per subgraph; gateway-level tracing to debug partial failures is a build, not a config flag."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 1,
+              "challengeId": "CH7",
+              "targetClaimId": "C10",
+              "flawType": "logical",
+              "argument": "Rule omits a fourth constraint: partners on frozen OpenAPI mean the REST surface never retires, so Federation is additive cost, not replacement. Dual stacks are the default outcome, not an edge case.",
+              "counterEvidence": "C8 already concedes rollback requires retaining the REST layer; C10 then treats that retained layer as free."
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 1,
+              "claimId": "C11",
+              "statement": "Composition inverts the autonomy it promises: once the supergraph is the contract, any subgraph change touching a shared entity needs cross-team schema review, converting independent deploys into a global coordination lock at 25 engineers.",
+              "confidence": 0.68,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 1,
+              "claimId": "C12",
+              "statement": "Before adopting, measure the user-scoped share of read traffic: if it exceeds ~50%, CDN offload is small under both architectures and the decision collapses to schema ownership and ops cost — where REST BFFs win at this team size.",
+              "confidence": 0.7,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "REVISE",
+              "agent": "B",
+              "round": 1,
+              "targetClaimId": "C6",
+              "triggerChallengeId": "CH1",
+              "revisedStatement": "Per-request cost is bounded and capacity-planable under REST, but aggregate origin load is caller-chosen in both models; the real differentiator is variance and tail predictability, not total volume.",
+              "revisedAssumptions": [
+                "BFF endpoints are screen-shaped, so per-request plans are reviewed and stable",
+                "REST clients fan out several calls per screen, so aggregate load is not inherently lower",
+                "Tail-latency SLOs matter more than client query flexibility for this product"
+              ]
+            },
+            {
+              "op": "DEFEND",
+              "agent": "B",
+              "round": 1,
+              "targetClaimId": "C7",
+              "targetChallengeId": "CH2",
+              "argument": "Subgraphs aren't existing services: each needs @key fields and reference resolvers, and the registry is a new control-plane dependency with its own CI gate and on-call. CI catches breaking compositions, not partial failures.",
+              "evidence": [
+                "Mechanism: entity reference resolvers are new per-subgraph code, not configuration",
+                "Mechanism: the router is one deployable, but the schema registry is a separate control-plane service or vendor with its own auth and failure surface"
+              ]
+            }
+          ],
+          "gateExhausted": false
+        }
+      ],
+      "newAsserts": 4,
+      "newChallenges": 7,
+      "openChallengesAtEnd": 5,
+      "consecutiveStagnantRounds": 0
+    },
+    {
+      "round": 2,
+      "turns": [
+        {
+          "round": 2,
+          "agent": "A",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "Federation remains the right direction only under explicit boundary conditions; I narrow my DTO-duplication, caching, and cost claims in response to CH3/CH5/CH6, defend the third-party and dual-stack points, and press B on C12's logical inversion and C11's review-latency assumption.",
+              "operations": [
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C1",
+                  "triggerChallengeId": "CH3",
+                  "revisedStatement": "Codegen from one OpenAPI spec removes mechanical DTO duplication; the residual per-surface cost is divergent field sets, scopes, and deprecation windows, which a supergraph centralizes but BFFs still fork.",
+                  "revisedAssumptions": [
+                    "A shared OpenAPI spec plus codegen is already in place or cheap to adopt",
+                    "BFFs are screen-shaped, so field sets diverge even from a shared spec"
+                  ]
+                },
+                {
+                  "op": "DEFEND",
+                  "targetClaimId": "C3",
+                  "targetChallengeId": "CH4",
+                  "argument": "CH4 assumes partners query the graph, but my position keeps them on frozen OpenAPI; and cost models that multiply by pagination args do bound subgraph fan-out, not just planner work.",
+                  "evidence": [
+                    "Apollo Router cost analysis multiplies list fields by first/last arguments",
+                    "C4 and C10 place third parties on a frozen REST contract, not the graph"
+                  ]
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C4",
+                  "triggerChallengeId": "CH5",
+                  "revisedStatement": "Persisted GET restores edge caching only for the anonymous, low-cardinality read subset; for user-scoped reads neither model caches, so hit ratio — not cacheability — decides, and that subset must be measured.",
+                  "revisedAssumptions": [
+                    "A measurable anonymous/public read subset exists",
+                    "User-scoped reads dominate personalized traffic under both models"
+                  ]
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C9",
+                  "triggerChallengeId": "CH6",
+                  "revisedStatement": "Honest adoption cost: ~1-1.5 FTE platform owner, 10-14 weeks to first production subgraph, including hand-written entity resolvers, gateway auth/tracing parity, and dual-running REST for partners.",
+                  "revisedAssumptions": [
+                    "Entity reference resolvers are code, not configuration",
+                    "Gateway auth, rate-limit, and tracing parity is a build task",
+                    "Partner REST layer runs in parallel through migration"
+                  ]
+                },
+                {
+                  "op": "DEFEND",
+                  "targetClaimId": "C10",
+                  "targetChallengeId": "CH7",
+                  "argument": "C10 already prices the retained layer: a frozen partner contract adds no new fields or versions, so its marginal maintenance is near-zero — unlike three actively evolving BFFs.",
+                  "evidence": [
+                    "C10 assumption: third-party consumers stay on a frozen OpenAPI contract regardless",
+                    "Frozen contracts add no new DTOs, so churn cost approaches zero"
+                  ]
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C12",
+                  "flawType": "logical",
+                  "argument": "C12's premise undercuts its conclusion: if CDN offload is small under both models, the caching differentiator is neutralized and the decision collapses to schema ownership — where the supergraph, not three BFFs, wins.",
+                  "counterEvidence": "C12 asserts the decision 'collapses to schema ownership and ops cost — where REST BFFs win' without justifying why schema ownership favors BFFs."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C11",
+                  "flawType": "assumption",
+                  "argument": "C11 assumes human cross-team review; composition checks run per-PR in CI in minutes, and the BFF alternative hides the same shared-entity coupling until runtime breakage instead of a failing check.",
+                  "counterEvidence": "Apollo Rover / Cosmo schema checks gate subgraph PRs automatically; shared model packages in BFFs break at deploy, not at review."
+                },
+                {
+                  "statement": "A 4-week spike — one subgraph, persisted queries, router — with pre-registered kill criteria (p95 delta ≤15ms, ≤1 FTE ops) converts this debate into measured data; commit only if it passes.",
+                  "assumptions": [
+                    "One domain (e.g., accounts) can be exposed as a subgraph in 4 weeks",
+                    "p95 latency and ops FTE are measurable during the spike"
+                  ],
+                  "evidence": [
+                    "Apollo and Cosmo both support single-subgraph incremental rollout"
+                  ],
+                  "confidence": 0.7,
+                  "op": "ASSERT"
+                },
+                {
+                  "statement": "Phase 1 can ship the router as a pure facade over existing REST BFFs via REST connectors — zero domain rewrites, partners untouched — making the decision low-regret and fully reversible.",
+                  "assumptions": [
+                    "REST connector can wrap existing BFF endpoints without schema surgery",
+                    "Router can be removed without client changes if the spike fails"
+                  ],
+                  "evidence": [
+                    "Apollo Federation REST connector and Cosmo support wrapping REST as a subgraph"
+                  ],
+                  "confidence": 0.65,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 3298,
+                "completionTokens": 6233,
+                "totalTokens": 9531,
+                "reasoningTokens": 4968
+              },
+              "latencyMs": 22072,
+              "formatRetries": 0,
+              "reasoningChars": 20873
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 2,
+              "targetClaimId": "C1",
+              "triggerChallengeId": "CH3",
+              "revisedStatement": "Codegen from one OpenAPI spec removes mechanical DTO duplication; the residual per-surface cost is divergent field sets, scopes, and deprecation windows, which a supergraph centralizes but BFFs still fork.",
+              "revisedAssumptions": [
+                "A shared OpenAPI spec plus codegen is already in place or cheap to adopt",
+                "BFFs are screen-shaped, so field sets diverge even from a shared spec"
+              ]
+            },
+            {
+              "op": "DEFEND",
+              "agent": "A",
+              "round": 2,
+              "targetClaimId": "C3",
+              "targetChallengeId": "CH4",
+              "argument": "CH4 assumes partners query the graph, but my position keeps them on frozen OpenAPI; and cost models that multiply by pagination args do bound subgraph fan-out, not just planner work.",
+              "evidence": [
+                "Apollo Router cost analysis multiplies list fields by first/last arguments",
+                "C4 and C10 place third parties on a frozen REST contract, not the graph"
+              ]
+            },
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 2,
+              "targetClaimId": "C4",
+              "triggerChallengeId": "CH5",
+              "revisedStatement": "Persisted GET restores edge caching only for the anonymous, low-cardinality read subset; for user-scoped reads neither model caches, so hit ratio — not cacheability — decides, and that subset must be measured.",
+              "revisedAssumptions": [
+                "A measurable anonymous/public read subset exists",
+                "User-scoped reads dominate personalized traffic under both models"
+              ]
+            },
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 2,
+              "targetClaimId": "C9",
+              "triggerChallengeId": "CH6",
+              "revisedStatement": "Honest adoption cost: ~1-1.5 FTE platform owner, 10-14 weeks to first production subgraph, including hand-written entity resolvers, gateway auth/tracing parity, and dual-running REST for partners.",
+              "revisedAssumptions": [
+                "Entity reference resolvers are code, not configuration",
+                "Gateway auth, rate-limit, and tracing parity is a build task",
+                "Partner REST layer runs in parallel through migration"
+              ]
+            },
+            {
+              "op": "DEFEND",
+              "agent": "A",
+              "round": 2,
+              "targetClaimId": "C10",
+              "targetChallengeId": "CH7",
+              "argument": "C10 already prices the retained layer: a frozen partner contract adds no new fields or versions, so its marginal maintenance is near-zero — unlike three actively evolving BFFs.",
+              "evidence": [
+                "C10 assumption: third-party consumers stay on a frozen OpenAPI contract regardless",
+                "Frozen contracts add no new DTOs, so churn cost approaches zero"
+              ]
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 2,
+              "challengeId": "CH8",
+              "targetClaimId": "C12",
+              "flawType": "logical",
+              "argument": "C12's premise undercuts its conclusion: if CDN offload is small under both models, the caching differentiator is neutralized and the decision collapses to schema ownership — where the supergraph, not three BFFs, wins.",
+              "counterEvidence": "C12 asserts the decision 'collapses to schema ownership and ops cost — where REST BFFs win' without justifying why schema ownership favors BFFs."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 2,
+              "challengeId": "CH9",
+              "targetClaimId": "C11",
+              "flawType": "assumption",
+              "argument": "C11 assumes human cross-team review; composition checks run per-PR in CI in minutes, and the BFF alternative hides the same shared-entity coupling until runtime breakage instead of a failing check.",
+              "counterEvidence": "Apollo Rover / Cosmo schema checks gate subgraph PRs automatically; shared model packages in BFFs break at deploy, not at review."
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 2,
+              "claimId": "C13",
+              "statement": "A 4-week spike — one subgraph, persisted queries, router — with pre-registered kill criteria (p95 delta ≤15ms, ≤1 FTE ops) converts this debate into measured data; commit only if it passes.",
+              "confidence": 0.7,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 2,
+              "claimId": "C14",
+              "statement": "Phase 1 can ship the router as a pure facade over existing REST BFFs via REST connectors — zero domain rewrites, partners untouched — making the decision low-regret and fully reversible.",
+              "confidence": 0.65,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        },
+        {
+          "round": 2,
+          "agent": "B",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "Typed OpenAPI REST BFFs remain the correct call at 25 engineers unless all three of C10's preconditions hold. I narrow C12's overreaching conclusion (CH8 lands), defend C11's coordination-tax thesis against a detection-latency counter (CH9 misses the variable), and attack A's two 'low-regret' escape hatches: facade reversibility (C14) and single-subgraph spike validity (C13).",
+              "operations": [
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C12",
+                  "triggerChallengeId": "CH8",
+                  "revisedStatement": "Measure the user-scoped read share first: if it exceeds ~50%, CDN offload is small under both models and the caching differentiator is neutralized — the decision then turns on ops cost and C10's ownership preconditions, not on cacheability.",
+                  "revisedAssumptions": [
+                    "Read traffic mix is measurable from existing CDN/access logs within a week",
+                    "Cache hit ratio, not cacheability, is the metric that drives origin load",
+                    "Schema-ownership advantage is conditional on C10's three preconditions, not automatic"
+                  ]
+                },
+                {
+                  "op": "DEFEND",
+                  "targetClaimId": "C11",
+                  "targetChallengeId": "CH9",
+                  "argument": "CH9 attacks detection latency, not coordination cost: Rover/Cosmo checks flag a broken composition in minutes, but they cannot assign field ownership — the owning subgraph must still add the field and its @key reference resolver, a human cross-team negotiation.",
+                  "evidence": [
+                    "Mechanism: composition CI fails a PR; resolving the failure requires an edit and approval in a different team's subgraph repo",
+                    "Mechanism: at 25 engineers the BFF alternative's shared model package lives in one repo under one owning team, so its coupling is intra-team, not cross-team"
+                  ]
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C14",
+                  "flawType": "logical",
+                  "argument": "Reversibility dies at the client boundary: once web/iOS ship against the router schema, removing it requires client releases, and iOS review latency is not on the platform's schedule. If no client points at the router, the facade spike measures nothing about migration cost.",
+                  "counterEvidence": "Apollo Router REST connectors need per-field mapping and convert one BFF call into N upstream calls, so 'zero domain rewrites' still adds a maintained mapping layer plus fan-out latency."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C13",
+                  "flawType": "edge_case",
+                  "argument": "A single-subgraph 4-week spike cannot observe the failure modes that decide this: cross-subgraph entity-resolution hops (only appear at >=3 subgraphs), registry/composition CI load, and on-call burden — a tail phenomenon invisible in 4 weeks.",
+                  "counterEvidence": "C9 already prices 1-1.5 FTE for adoption alone; steady-state on-call and schema-review load are additive and structurally unmeasurable inside a 4-week window."
+                },
+                {
+                  "statement": "Steady-state platform cost is the decisive number: gateway, schema registry, composition CI, entity resolvers, and a variable-aware demand-control cost model total roughly 1.5-2 FTE/year here, versus ~0.5 FTE to maintain codegen'd BFF divergence across two first-party clients.",
+                  "assumptions": [
+                    "1-3 BFF services today and no dedicated platform team",
+                    "Codegen from a shared OpenAPI spec already exists or is cheap to adopt"
+                  ],
+                  "evidence": [
+                    "C9 concedes ~1-1.5 FTE for adoption alone; steady-state on-call and schema review are additive",
+                    "Estimate is unverified and should be replaced by measured on-call hours during any spike"
+                  ],
+                  "confidence": 0.6,
+                  "op": "ASSERT"
+                },
+                {
+                  "statement": "If partners stay on frozen OpenAPI (A's own C10 assumption), Federation's 'unify multi-client composition' benefit covers only web + iOS — two clients that one typed BFF plus codegen already serves — so the composition win never reaches the surface where duplication is most expensive.",
+                  "assumptions": [
+                    "Third-party consumers are permanently excluded from the graph",
+                    "Two first-party clients is a small enough fan-out that 1-2 BFFs cover it"
+                  ],
+                  "evidence": [
+                    "C10 assumption: third-party API consumers stay on a frozen OpenAPI contract regardless of outcome",
+                    "C1 already concedes codegen removes mechanical DTO duplication"
+                  ],
+                  "confidence": 0.65,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 3421,
+                "completionTokens": 4687,
+                "totalTokens": 8108,
+                "reasoningTokens": 3563
+              },
+              "latencyMs": 23807,
+              "formatRetries": 0,
+              "reasoningChars": 15625
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "REVISE",
+              "agent": "B",
+              "round": 2,
+              "targetClaimId": "C12",
+              "triggerChallengeId": "CH8",
+              "revisedStatement": "Measure the user-scoped read share first: if it exceeds ~50%, CDN offload is small under both models and the caching differentiator is neutralized — the decision then turns on ops cost and C10's ownership preconditions, not on cacheability.",
+              "revisedAssumptions": [
+                "Read traffic mix is measurable from existing CDN/access logs within a week",
+                "Cache hit ratio, not cacheability, is the metric that drives origin load",
+                "Schema-ownership advantage is conditional on C10's three preconditions, not automatic"
+              ]
+            },
+            {
+              "op": "DEFEND",
+              "agent": "B",
+              "round": 2,
+              "targetClaimId": "C11",
+              "targetChallengeId": "CH9",
+              "argument": "CH9 attacks detection latency, not coordination cost: Rover/Cosmo checks flag a broken composition in minutes, but they cannot assign field ownership — the owning subgraph must still add the field and its @key reference resolver, a human cross-team negotiation.",
+              "evidence": [
+                "Mechanism: composition CI fails a PR; resolving the failure requires an edit and approval in a different team's subgraph repo",
+                "Mechanism: at 25 engineers the BFF alternative's shared model package lives in one repo under one owning team, so its coupling is intra-team, not cross-team"
+              ]
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 2,
+              "challengeId": "CH10",
+              "targetClaimId": "C14",
+              "flawType": "logical",
+              "argument": "Reversibility dies at the client boundary: once web/iOS ship against the router schema, removing it requires client releases, and iOS review latency is not on the platform's schedule. If no client points at the router, the facade spike measures nothing about migration cost.",
+              "counterEvidence": "Apollo Router REST connectors need per-field mapping and convert one BFF call into N upstream calls, so 'zero domain rewrites' still adds a maintained mapping layer plus fan-out latency."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 2,
+              "challengeId": "CH11",
+              "targetClaimId": "C13",
+              "flawType": "edge_case",
+              "argument": "A single-subgraph 4-week spike cannot observe the failure modes that decide this: cross-subgraph entity-resolution hops (only appear at >=3 subgraphs), registry/composition CI load, and on-call burden — a tail phenomenon invisible in 4 weeks.",
+              "counterEvidence": "C9 already prices 1-1.5 FTE for adoption alone; steady-state on-call and schema-review load are additive and structurally unmeasurable inside a 4-week window."
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 2,
+              "claimId": "C15",
+              "statement": "Steady-state platform cost is the decisive number: gateway, schema registry, composition CI, entity resolvers, and a variable-aware demand-control cost model total roughly 1.5-2 FTE/year here, versus ~0.5 FTE to maintain codegen'd BFF divergence across two first-party clients.",
+              "confidence": 0.6,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 2,
+              "claimId": "C16",
+              "statement": "If partners stay on frozen OpenAPI (A's own C10 assumption), Federation's 'unify multi-client composition' benefit covers only web + iOS — two clients that one typed BFF plus codegen already serves — so the composition win never reaches the surface where duplication is most expensive.",
+              "confidence": 0.65,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        }
+      ],
+      "newAsserts": 4,
+      "newChallenges": 4,
+      "openChallengesAtEnd": 2,
+      "consecutiveStagnantRounds": 0
+    },
+    {
+      "round": 3,
+      "turns": [
+        {
+          "round": 3,
+          "agent": "A",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "Federation remains the right call only under C10's three preconditions; I narrow C13 and C14 to what they can actually prove — the facade is a measurement harness, not a free lunch, and the spike must exercise real entity resolution plus steady-state on-call, not just a 4-week happy path.",
+              "operations": [
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C14",
+                  "triggerChallengeId": "CH10",
+                  "revisedStatement": "Phase 1 ships the router as a read-only shadow facade over existing REST BFFs — no domain rewrites, partners untouched — but it is a measurement harness, not a free lunch: reversibility holds only until the first client cutover.",
+                  "revisedAssumptions": [
+                    "No client is cut over to the router during the facade phase, so rollback needs no app release",
+                    "REST connector field mapping is accepted as a throwaway, time-boxed artifact rather than a maintained layer",
+                    "N-upstream-call fan-out latency per mapped field is measured during the facade, not assumed away"
+                  ]
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C13",
+                  "triggerChallengeId": "CH11",
+                  "revisedStatement": "The spike must run >=2 real subgraphs plus one synthetic third to exercise entity resolution, and pair with an 8-week post-cutover on-call measurement; 4 weeks alone tests C10's preconditions, not steady-state cost.",
+                  "revisedAssumptions": [
+                    "Two domains can be exposed as subgraphs within 4 weeks",
+                    "On-call hours, p95, and schema-review latency are instrumented before any cutover",
+                    "Kill criteria are pre-registered and binding, including a steady-state FTE ceiling"
+                  ]
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C16",
+                  "flawType": "assumption",
+                  "argument": "C16 counts clients, not surfaces: iOS forces 3-4 live app versions, so web+iOS is 6-8 divergent contract surfaces, not two — exactly where one codegen'd BFF stops being cheap.",
+                  "counterEvidence": "API gateway logs keyed by app version expose the concurrent-version tail; each live version pins a distinct response shape and its own deprecation window."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C15",
+                  "flawType": "factual",
+                  "argument": "The 0.5 FTE figure prices field-set divergence only; it omits per-version deprecation windows and dual-served shapes, which scale with live app versions, not with client count.",
+                  "counterEvidence": "Retiring a field requires N-2 release cycles of dual-serving — calendar-bound work that codegen cannot compress and that recurs per live version."
+                },
+                {
+                  "statement": "Client count understates surface count: iOS keeps 3-4 concurrent app versions, so a 2-client platform maintains 6-8 divergent contract surfaces — the real axis on which BFF cost scales and the supergraph's single versioned type wins.",
+                  "assumptions": [
+                    "App-version telemetry shows a long tail of older iOS builds that cannot be force-upgraded",
+                    "The BFF serves versioned response shapes rather than enforcing a hard minimum app version"
+                  ],
+                  "evidence": [
+                    "Measurable in one week from existing API gateway logs keyed by client version; no new instrumentation required"
+                  ],
+                  "confidence": 0.68,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 3843,
+                "completionTokens": 3835,
+                "totalTokens": 7678,
+                "reasoningTokens": 2988
+              },
+              "latencyMs": 20351,
+              "formatRetries": 0,
+              "reasoningChars": 12457
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 3,
+              "targetClaimId": "C14",
+              "triggerChallengeId": "CH10",
+              "revisedStatement": "Phase 1 ships the router as a read-only shadow facade over existing REST BFFs — no domain rewrites, partners untouched — but it is a measurement harness, not a free lunch: reversibility holds only until the first client cutover.",
+              "revisedAssumptions": [
+                "No client is cut over to the router during the facade phase, so rollback needs no app release",
+                "REST connector field mapping is accepted as a throwaway, time-boxed artifact rather than a maintained layer",
+                "N-upstream-call fan-out latency per mapped field is measured during the facade, not assumed away"
+              ]
+            },
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 3,
+              "targetClaimId": "C13",
+              "triggerChallengeId": "CH11",
+              "revisedStatement": "The spike must run >=2 real subgraphs plus one synthetic third to exercise entity resolution, and pair with an 8-week post-cutover on-call measurement; 4 weeks alone tests C10's preconditions, not steady-state cost.",
+              "revisedAssumptions": [
+                "Two domains can be exposed as subgraphs within 4 weeks",
+                "On-call hours, p95, and schema-review latency are instrumented before any cutover",
+                "Kill criteria are pre-registered and binding, including a steady-state FTE ceiling"
+              ]
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 3,
+              "challengeId": "CH12",
+              "targetClaimId": "C16",
+              "flawType": "assumption",
+              "argument": "C16 counts clients, not surfaces: iOS forces 3-4 live app versions, so web+iOS is 6-8 divergent contract surfaces, not two — exactly where one codegen'd BFF stops being cheap.",
+              "counterEvidence": "API gateway logs keyed by app version expose the concurrent-version tail; each live version pins a distinct response shape and its own deprecation window."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 3,
+              "challengeId": "CH13",
+              "targetClaimId": "C15",
+              "flawType": "factual",
+              "argument": "The 0.5 FTE figure prices field-set divergence only; it omits per-version deprecation windows and dual-served shapes, which scale with live app versions, not with client count.",
+              "counterEvidence": "Retiring a field requires N-2 release cycles of dual-serving — calendar-bound work that codegen cannot compress and that recurs per live version."
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 3,
+              "claimId": "C17",
+              "statement": "Client count understates surface count: iOS keeps 3-4 concurrent app versions, so a 2-client platform maintains 6-8 divergent contract surfaces — the real axis on which BFF cost scales and the supergraph's single versioned type wins.",
+              "confidence": 0.68,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        },
+        {
+          "round": 3,
+          "agent": "B",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "Keep typed OpenAPI BFFs. I concede the iOS version tail makes first-party surfaces 6-8, not two, and that my 0.5 FTE BFF figure understated per-version deprecation work. But that deprecation calendar is model-invariant — a supergraph still serves deprecated field shapes to old builds — so it should drop out of the comparison, leaving C10's preconditions, where the missing router/registry owner is decisive at 25 engineers.",
+              "operations": [
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C17",
+                  "flawType": "logical",
+                  "argument": "A single supergraph type still carries deprecated fields for 3-4 live iOS builds; retirement needs the same N-2 dual-serving calendar, so the supergraph does not compress the version tail it claims to win on.",
+                  "counterEvidence": "GraphQL @deprecated is annotation-only: resolvers must keep returning old field shapes until old builds age out, identical to versioned REST specs."
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C16",
+                  "triggerChallengeId": "CH12",
+                  "revisedStatement": "Partners stay on frozen OpenAPI, so composition covers only web+iOS; iOS runs 3-4 live versions, so surfaces are 6-8 — and Federation does not shrink that, since old builds still pin old field shapes.",
+                  "revisedAssumptions": [
+                    "Third-party consumers are permanently excluded from the graph",
+                    "iOS version tail is real: 3-4 concurrent builds pin distinct response shapes",
+                    "A supergraph must serve deprecated fields to old builds for N-2 release cycles"
+                  ]
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C15",
+                  "triggerChallengeId": "CH13",
+                  "revisedStatement": "Steady-state still favors BFFs, but the BFF figure rises to ~0.8-1.0 FTE once per-version deprecation is priced; Federation stays ~1.5-2 FTE because that same calendar stacks on gateway/registry/resolver ops.",
+                  "revisedAssumptions": [
+                    "1-3 BFF services today and no dedicated platform team",
+                    "Codegen from a shared OpenAPI spec already exists or is cheap to adopt",
+                    "Per-version deprecation work is calendar-bound and model-invariant"
+                  ]
+                },
+                {
+                  "statement": "Deprecation cost is model-invariant and should drop out of the Federation-vs-BFF comparison; the decision then rests on C10's preconditions, where the missing router/registry owner is decisive at 25 engineers.",
+                  "assumptions": [
+                    "iOS version tails persist under both models",
+                    "GraphQL deprecation is advisory, not enforcement",
+                    "No dedicated platform owner exists at 25 engineers"
+                  ],
+                  "evidence": [
+                    "GraphQL @deprecated keeps fields in the schema until resolvers are removed",
+                    "C10 requires a named router/registry owner; C7 and C15 assume none exists here"
+                  ],
+                  "confidence": 0.68,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 4090,
+                "completionTokens": 4224,
+                "totalTokens": 8314,
+                "reasoningTokens": 3463
+              },
+              "latencyMs": 16685,
+              "formatRetries": 0,
+              "reasoningChars": 14528
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 3,
+              "challengeId": "CH14",
+              "targetClaimId": "C17",
+              "flawType": "logical",
+              "argument": "A single supergraph type still carries deprecated fields for 3-4 live iOS builds; retirement needs the same N-2 dual-serving calendar, so the supergraph does not compress the version tail it claims to win on.",
+              "counterEvidence": "GraphQL @deprecated is annotation-only: resolvers must keep returning old field shapes until old builds age out, identical to versioned REST specs."
+            },
+            {
+              "op": "REVISE",
+              "agent": "B",
+              "round": 3,
+              "targetClaimId": "C16",
+              "triggerChallengeId": "CH12",
+              "revisedStatement": "Partners stay on frozen OpenAPI, so composition covers only web+iOS; iOS runs 3-4 live versions, so surfaces are 6-8 — and Federation does not shrink that, since old builds still pin old field shapes.",
+              "revisedAssumptions": [
+                "Third-party consumers are permanently excluded from the graph",
+                "iOS version tail is real: 3-4 concurrent builds pin distinct response shapes",
+                "A supergraph must serve deprecated fields to old builds for N-2 release cycles"
+              ]
+            },
+            {
+              "op": "REVISE",
+              "agent": "B",
+              "round": 3,
+              "targetClaimId": "C15",
+              "triggerChallengeId": "CH13",
+              "revisedStatement": "Steady-state still favors BFFs, but the BFF figure rises to ~0.8-1.0 FTE once per-version deprecation is priced; Federation stays ~1.5-2 FTE because that same calendar stacks on gateway/registry/resolver ops.",
+              "revisedAssumptions": [
+                "1-3 BFF services today and no dedicated platform team",
+                "Codegen from a shared OpenAPI spec already exists or is cheap to adopt",
+                "Per-version deprecation work is calendar-bound and model-invariant"
+              ]
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 3,
+              "claimId": "C18",
+              "statement": "Deprecation cost is model-invariant and should drop out of the Federation-vs-BFF comparison; the decision then rests on C10's preconditions, where the missing router/registry owner is decisive at 25 engineers.",
+              "confidence": 0.68,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        }
+      ],
+      "newAsserts": 2,
+      "newChallenges": 3,
+      "openChallengesAtEnd": 1,
+      "consecutiveStagnantRounds": 0
+    },
+    {
+      "round": 4,
+      "isSettlement": true,
+      "turns": [
+        {
+          "round": 4,
+          "agent": "A",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "Federation still wins on single-spec composition and domain autonomy, but CH14 narrows C17: the supergraph consolidates the iOS version tail into one annotated schema rather than eliminating it, so the version-tail argument is a spec-upkeep saving, not a surface-count reduction. The decision therefore rests on C10's preconditions — domain-aligned ownership, a named router/registry owner, and first-party clients movable to persisted operations.",
+              "operations": [
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C17",
+                  "triggerChallengeId": "CH14",
+                  "revisedStatement": "Surface count, not client count, is the axis: 3-4 live iOS builds mean 6-8 divergent shapes; the supergraph centralizes them in one @deprecated schema but still serves N-2 — a spec-upkeep win, not fewer shapes.",
+                  "revisedAssumptions": [
+                    "GraphQL @deprecated is annotation-only, so resolvers must keep returning old field shapes until old builds age out",
+                    "The measurable saving is maintaining one annotated schema instead of 6-8 forked OpenAPI specs plus their BFF code paths",
+                    "The N-2 dual-serving calendar is model-invariant and drops out of the Federation-vs-BFF comparison"
+                  ]
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 4229,
+                "completionTokens": 2304,
+                "totalTokens": 6533,
+                "reasoningTokens": 1932
+              },
+              "latencyMs": 8442,
+              "formatRetries": 0,
+              "reasoningChars": 7946
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 4,
+              "targetClaimId": "C17",
+              "triggerChallengeId": "CH14",
+              "revisedStatement": "Surface count, not client count, is the axis: 3-4 live iOS builds mean 6-8 divergent shapes; the supergraph centralizes them in one @deprecated schema but still serves N-2 — a spec-upkeep win, not fewer shapes.",
+              "revisedAssumptions": [
+                "GraphQL @deprecated is annotation-only, so resolvers must keep returning old field shapes until old builds age out",
+                "The measurable saving is maintaining one annotated schema instead of 6-8 forked OpenAPI specs plus their BFF code paths",
+                "The N-2 dual-serving calendar is model-invariant and drops out of the Federation-vs-BFF comparison"
+              ]
+            }
+          ],
+          "gateExhausted": false
+        }
+      ],
+      "newAsserts": 0,
+      "newChallenges": 0,
+      "openChallengesAtEnd": 0,
+      "consecutiveStagnantRounds": 0
+    }
+  ],
+  "convergence": {
+    "reason": "SETTLEMENT_COMPLETED",
+    "stoppedAtRound": 4,
+    "summary": "Closing Settlement Round (4) resolved all remaining open challenges with 0 new attacks."
+  },
+  "verdictStatus": "UNRESOLVED_SPLIT",
+  "finalLedger": {
+    "claims": [
+      {
+        "id": "C1",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "Codegen from one OpenAPI spec removes mechanical DTO duplication; the residual per-surface cost is divergent field sets, scopes, and deprecation windows, which a supergraph centralizes but BFFs still fork.",
+        "assumptions": [
+          "A shared OpenAPI spec plus codegen is already in place or cheap to adopt",
+          "BFFs are screen-shaped, so field sets diverge even from a shared spec"
+        ],
+        "evidence": [],
+        "confidence": 0.72,
+        "verified": false,
+        "tags": [
+          "UNVERIFIED"
+        ],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH3",
+            "previousStatement": "With three consumer surfaces, typed OpenAPI BFFs force the same DTO to be redefined and re-versioned per surface; a composed supergraph defines each type once, so schema-change cost scales with domains, not with clients.",
+            "previousAssumptions": [
+              "The three surfaces already consume largely overlapping entity graphs (user, account, billing, content) rather than disjoint data sets",
+              "BFF DTOs are currently hand-maintained or generated per client rather than from one shared contract"
+            ],
+            "revisedStatement": "Codegen from one OpenAPI spec removes mechanical DTO duplication; the residual per-surface cost is divergent field sets, scopes, and deprecation windows, which a supergraph centralizes but BFFs still fork.",
+            "revisedAssumptions": [
+              "A shared OpenAPI spec plus codegen is already in place or cheap to adopt",
+              "BFFs are screen-shaped, so field sets diverge even from a shared spec"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C2",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "Federation lets each domain team own, version, and deploy its own subgraph independently, whereas a BFF-per-client topology requires coordinated multi-repo edits for every cross-cutting field addition.",
+        "assumptions": [
+          "Team ownership is already roughly domain-aligned (a prerequisite, not a benefit, of Federation)",
+          "The composed schema is validated in CI so subgraph autonomy does not degrade into breaking-change roulette"
+        ],
+        "evidence": [],
+        "confidence": 0.68,
+        "verified": false,
+        "tags": [
+          "UNVERIFIED"
+        ],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C3",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "Query-cost unpredictability is a configuration gap, not an architectural property: persisted-query allowlisting plus depth and complexity limits bound federated cost as tightly as fixed REST endpoints, while also shrinking the attack surface.",
+        "assumptions": [
+          "Clients can be moved to a persisted-query / operation-allowlist workflow, which is realistic for first-party web and iOS",
+          "Third-party consumers are given a curated, versioned subset of operations rather than open schema access"
+        ],
+        "evidence": [
+          "Mechanism: GraphQL over HTTP GET with a persisted-query ID is a stable cacheable URL; Apollo Router and WunderGraph Cosmo both ship persisted-query allowlists and query-planner cost limits as first-class features",
+          "Apollo Router cost analysis multiplies list fields by first/last arguments",
+          "C4 and C10 place third parties on a frozen REST contract, not the graph"
+        ],
+        "confidence": 0.6,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C4",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "Persisted GET restores edge caching only for the anonymous, low-cardinality read subset; for user-scoped reads neither model caches, so hit ratio — not cacheability — decides, and that subset must be measured.",
+        "assumptions": [
+          "A measurable anonymous/public read subset exists",
+          "User-scoped reads dominate personalized traffic under both models"
+        ],
+        "evidence": [],
+        "confidence": 0.55,
+        "verified": false,
+        "tags": [
+          "UNVERIFIED"
+        ],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH5",
+            "previousStatement": "The CDN-caching objection is a per-operation tradeoff, not a lost capability: persisted GET queries plus @cacheControl hints restore edge caching for the read-heavy public subset, and the gateway can be introduced behind one subgraph first, keeping REST BFFs for the frozen partner contract.",
+            "previousAssumptions": [
+              "A meaningful share of traffic is personalized or low-cardinality enough that full-response CDN caching was never the dominant win",
+              "The gateway is deployed as a stateless router in front of existing services, so rollback is a routing change, not a rewrite"
+            ],
+            "revisedStatement": "Persisted GET restores edge caching only for the anonymous, low-cardinality read subset; for user-scoped reads neither model caches, so hit ratio — not cacheability — decides, and that subset must be measured.",
+            "revisedAssumptions": [
+              "A measurable anonymous/public read subset exists",
+              "User-scoped reads dominate personalized traffic under both models"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C5",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "REST GET endpoints keyed by URL are cacheable at the CDN edge; GraphQL POST queries are not cacheable by default, so Federation shifts read traffic to origin unless persisted queries are mandated.",
+        "assumptions": [
+          "A meaningful share of client read traffic is idempotent GET-style reads",
+          "The CDN in use keys cache entries on URL and method, not request body",
+          "Persisted/allow-listed query infrastructure is not already deployed and maintained"
+        ],
+        "evidence": [
+          "Mechanism: HTTP caches key on method + URL; GraphQL transports queries in POST bodies, which standard CDN cache keys ignore",
+          "Mechanism: APQ/persisted queries can restore cacheability but require a build-time registry and client cooperation"
+        ],
+        "confidence": 0.8,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C6",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "Per-request cost is bounded and capacity-planable under REST, but aggregate origin load is caller-chosen in both models; the real differentiator is variance and tail predictability, not total volume.",
+        "assumptions": [
+          "BFF endpoints are screen-shaped, so per-request plans are reviewed and stable",
+          "REST clients fan out several calls per screen, so aggregate load is not inherently lower",
+          "Tail-latency SLOs matter more than client query flexibility for this product"
+        ],
+        "evidence": [
+          "Mechanism: a fixed endpoint executes one reviewed SQL/ORM plan; a GraphQL document can request nested relations whose fan-out is chosen by the caller",
+          "Mechanism: query cost analysis and depth limiting are additional services that must be built, tuned, and kept in sync with schema changes"
+        ],
+        "confidence": 0.78,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 1,
+            "triggerChallengeId": "CH1",
+            "previousStatement": "OpenAPI endpoints have fixed server-authored query shapes, so cost is bounded and capacity-planable; GraphQL clients compose arbitrary nested queries, making cost unbounded without enforced limits.",
+            "previousAssumptions": [
+              "BFF endpoints are designed around known client screens rather than ad-hoc querying",
+              "Federation subgraphs do not enforce depth/complexity/pagination limits from day one",
+              "Tail latency SLOs matter more than client query flexibility for this product"
+            ],
+            "revisedStatement": "Per-request cost is bounded and capacity-planable under REST, but aggregate origin load is caller-chosen in both models; the real differentiator is variance and tail predictability, not total volume.",
+            "revisedAssumptions": [
+              "BFF endpoints are screen-shaped, so per-request plans are reviewed and stable",
+              "REST clients fan out several calls per screen, so aggregate load is not inherently lower",
+              "Tail-latency SLOs matter more than client query flexibility for this product"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C7",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "Federation adds a gateway, schema composition/registry, and cross-subgraph entity resolution, increasing deployable units and paging surfaces versus a typed BFF per client.",
+        "assumptions": [
+          "The team currently operates 1-3 BFF services rather than a mature multi-service graph",
+          "No dedicated platform team exists to own gateway and schema registry operations",
+          "On-call rotation is shared with product engineers"
+        ],
+        "evidence": [
+          "Mechanism: Federation requires a composed supergraph, subgraph ownership boundaries, entity reference resolvers, and gateway-level tracing to debug partial failures",
+          "Mechanism: a BFF failure is contained to one client surface; a gateway or composition failure can degrade all clients simultaneously",
+          "Mechanism: entity reference resolvers are new per-subgraph code, not configuration",
+          "Mechanism: the router is one deployable, but the schema registry is a separate control-plane service or vendor with its own auth and failure surface"
+        ],
+        "confidence": 0.75,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C8",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "Third-party consumers pin public contracts; moving them from typed OpenAPI to Federation requires parallel-run and versioned migration, and breaking changes are externally visible and hard to roll back.",
+        "assumptions": [
+          "External API consumers exist and cannot be force-upgraded on the platform's schedule",
+          "Public OpenAPI contracts are treated as compatibility commitments",
+          "No contractual deprecation window shorter than several months"
+        ],
+        "evidence": [
+          "Mechanism: OpenAPI is a widely tooled contract for external SDK generation and partner integration; a GraphQL schema changes the integration model and client tooling",
+          "Mechanism: rollback from a federated gateway to REST BFFs requires retaining the REST layer during migration, doubling surface area for the transition period"
+        ],
+        "confidence": 0.72,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C9",
+        "author": "A",
+        "roundCreated": 1,
+        "statement": "Honest adoption cost: ~1-1.5 FTE platform owner, 10-14 weeks to first production subgraph, including hand-written entity resolvers, gateway auth/tracing parity, and dual-running REST for partners.",
+        "assumptions": [
+          "Entity reference resolvers are code, not configuration",
+          "Gateway auth, rate-limit, and tracing parity is a build task",
+          "Partner REST layer runs in parallel through migration"
+        ],
+        "evidence": [
+          "Apollo Federation REST connector and WunderGraph Cosmo both support incremental subgraph adoption",
+          "The router is configuration, not application code, so it adds no product-domain logic to maintain"
+        ],
+        "confidence": 0.6,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH6",
+            "previousStatement": "Realistic adoption cost for 25 engineers: ~0.5-1 FTE platform owner plus 6-10 weeks to first production subgraph, versus the recurring cost of three BFF codebases; the honest comparison is maintenance, not one-time setup.",
+            "previousAssumptions": [
+              "Existing services can be exposed as subgraphs or via REST connectors without rewrites",
+              "One engineer can own router plus schema registry part-time after initial setup"
+            ],
+            "revisedStatement": "Honest adoption cost: ~1-1.5 FTE platform owner, 10-14 weeks to first production subgraph, including hand-written entity resolvers, gateway auth/tracing parity, and dual-running REST for partners.",
+            "revisedAssumptions": [
+              "Entity reference resolvers are code, not configuration",
+              "Gateway auth, rate-limit, and tracing parity is a build task",
+              "Partner REST layer runs in parallel through migration"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C10",
+        "author": "A",
+        "roundCreated": 1,
+        "statement": "Federation wins only if at least 2 of 3 hold: domain-aligned team ownership, a named router/registry owner, and first-party clients movable to persisted operations; if fewer hold, typed OpenAPI BFFs are the correct call.",
+        "assumptions": [
+          "These three are the binding constraints, not schema size or query volume",
+          "Third-party API consumers stay on a frozen OpenAPI contract regardless of the outcome"
+        ],
+        "evidence": [
+          "Federation's benefits (independent subgraph deploys, single type definition) all derive from domain ownership; without it composition becomes a coordination tax",
+          "C10 assumption: third-party consumers stay on a frozen OpenAPI contract regardless",
+          "Frozen contracts add no new DTOs, so churn cost approaches zero"
+        ],
+        "confidence": 0.7,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C11",
+        "author": "B",
+        "roundCreated": 1,
+        "statement": "Composition inverts the autonomy it promises: once the supergraph is the contract, any subgraph change touching a shared entity needs cross-team schema review, converting independent deploys into a global coordination lock at 25 engineers.",
+        "assumptions": [
+          "Shared entities (user, account, billing) are referenced by 2+ subgraphs",
+          "No dedicated platform team exists to arbitrate schema-review latency"
+        ],
+        "evidence": [
+          "Mechanism: composition validation is global — a subgraph PR blocks on the composed schema, not on its own repo",
+          "Mechanism: @key entity field ownership must be negotiated per field, a standing cross-team dependency",
+          "Mechanism: composition CI fails a PR; resolving the failure requires an edit and approval in a different team's subgraph repo",
+          "Mechanism: at 25 engineers the BFF alternative's shared model package lives in one repo under one owning team, so its coupling is intra-team, not cross-team"
+        ],
+        "confidence": 0.68,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C12",
+        "author": "B",
+        "roundCreated": 1,
+        "statement": "Measure the user-scoped read share first: if it exceeds ~50%, CDN offload is small under both models and the caching differentiator is neutralized — the decision then turns on ops cost and C10's ownership preconditions, not on cacheability.",
+        "assumptions": [
+          "Read traffic mix is measurable from existing CDN/access logs within a week",
+          "Cache hit ratio, not cacheability, is the metric that drives origin load",
+          "Schema-ownership advantage is conditional on C10's three preconditions, not automatic"
+        ],
+        "evidence": [
+          "Mechanism: persisted-query cache keys include the full variable set, so user-scoped variables produce near-unique keys",
+          "Mechanism: path-keyed REST endpoints without user-scoped variables retain high hit ratio on the public subset"
+        ],
+        "confidence": 0.7,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH8",
+            "previousStatement": "Before adopting, measure the user-scoped share of read traffic: if it exceeds ~50%, CDN offload is small under both architectures and the decision collapses to schema ownership and ops cost — where REST BFFs win at this team size.",
+            "previousAssumptions": [
+              "Read traffic mix is measurable from existing CDN/access logs within a week",
+              "Cache hit ratio, not cacheability, is the metric that drives origin load"
+            ],
+            "revisedStatement": "Measure the user-scoped read share first: if it exceeds ~50%, CDN offload is small under both models and the caching differentiator is neutralized — the decision then turns on ops cost and C10's ownership preconditions, not on cacheability.",
+            "revisedAssumptions": [
+              "Read traffic mix is measurable from existing CDN/access logs within a week",
+              "Cache hit ratio, not cacheability, is the metric that drives origin load",
+              "Schema-ownership advantage is conditional on C10's three preconditions, not automatic"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C13",
+        "author": "A",
+        "roundCreated": 2,
+        "statement": "The spike must run >=2 real subgraphs plus one synthetic third to exercise entity resolution, and pair with an 8-week post-cutover on-call measurement; 4 weeks alone tests C10's preconditions, not steady-state cost.",
+        "assumptions": [
+          "Two domains can be exposed as subgraphs within 4 weeks",
+          "On-call hours, p95, and schema-review latency are instrumented before any cutover",
+          "Kill criteria are pre-registered and binding, including a steady-state FTE ceiling"
+        ],
+        "evidence": [
+          "Apollo and Cosmo both support single-subgraph incremental rollout"
+        ],
+        "confidence": 0.7,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 3,
+            "triggerChallengeId": "CH11",
+            "previousStatement": "A 4-week spike — one subgraph, persisted queries, router — with pre-registered kill criteria (p95 delta ≤15ms, ≤1 FTE ops) converts this debate into measured data; commit only if it passes.",
+            "previousAssumptions": [
+              "One domain (e.g., accounts) can be exposed as a subgraph in 4 weeks",
+              "p95 latency and ops FTE are measurable during the spike"
+            ],
+            "revisedStatement": "The spike must run >=2 real subgraphs plus one synthetic third to exercise entity resolution, and pair with an 8-week post-cutover on-call measurement; 4 weeks alone tests C10's preconditions, not steady-state cost.",
+            "revisedAssumptions": [
+              "Two domains can be exposed as subgraphs within 4 weeks",
+              "On-call hours, p95, and schema-review latency are instrumented before any cutover",
+              "Kill criteria are pre-registered and binding, including a steady-state FTE ceiling"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C14",
+        "author": "A",
+        "roundCreated": 2,
+        "statement": "Phase 1 ships the router as a read-only shadow facade over existing REST BFFs — no domain rewrites, partners untouched — but it is a measurement harness, not a free lunch: reversibility holds only until the first client cutover.",
+        "assumptions": [
+          "No client is cut over to the router during the facade phase, so rollback needs no app release",
+          "REST connector field mapping is accepted as a throwaway, time-boxed artifact rather than a maintained layer",
+          "N-upstream-call fan-out latency per mapped field is measured during the facade, not assumed away"
+        ],
+        "evidence": [
+          "Apollo Federation REST connector and Cosmo support wrapping REST as a subgraph"
+        ],
+        "confidence": 0.65,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 3,
+            "triggerChallengeId": "CH10",
+            "previousStatement": "Phase 1 can ship the router as a pure facade over existing REST BFFs via REST connectors — zero domain rewrites, partners untouched — making the decision low-regret and fully reversible.",
+            "previousAssumptions": [
+              "REST connector can wrap existing BFF endpoints without schema surgery",
+              "Router can be removed without client changes if the spike fails"
+            ],
+            "revisedStatement": "Phase 1 ships the router as a read-only shadow facade over existing REST BFFs — no domain rewrites, partners untouched — but it is a measurement harness, not a free lunch: reversibility holds only until the first client cutover.",
+            "revisedAssumptions": [
+              "No client is cut over to the router during the facade phase, so rollback needs no app release",
+              "REST connector field mapping is accepted as a throwaway, time-boxed artifact rather than a maintained layer",
+              "N-upstream-call fan-out latency per mapped field is measured during the facade, not assumed away"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C15",
+        "author": "B",
+        "roundCreated": 2,
+        "statement": "Steady-state still favors BFFs, but the BFF figure rises to ~0.8-1.0 FTE once per-version deprecation is priced; Federation stays ~1.5-2 FTE because that same calendar stacks on gateway/registry/resolver ops.",
+        "assumptions": [
+          "1-3 BFF services today and no dedicated platform team",
+          "Codegen from a shared OpenAPI spec already exists or is cheap to adopt",
+          "Per-version deprecation work is calendar-bound and model-invariant"
+        ],
+        "evidence": [
+          "C9 concedes ~1-1.5 FTE for adoption alone; steady-state on-call and schema review are additive",
+          "Estimate is unverified and should be replaced by measured on-call hours during any spike"
+        ],
+        "confidence": 0.6,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 3,
+            "triggerChallengeId": "CH13",
+            "previousStatement": "Steady-state platform cost is the decisive number: gateway, schema registry, composition CI, entity resolvers, and a variable-aware demand-control cost model total roughly 1.5-2 FTE/year here, versus ~0.5 FTE to maintain codegen'd BFF divergence across two first-party clients.",
+            "previousAssumptions": [
+              "1-3 BFF services today and no dedicated platform team",
+              "Codegen from a shared OpenAPI spec already exists or is cheap to adopt"
+            ],
+            "revisedStatement": "Steady-state still favors BFFs, but the BFF figure rises to ~0.8-1.0 FTE once per-version deprecation is priced; Federation stays ~1.5-2 FTE because that same calendar stacks on gateway/registry/resolver ops.",
+            "revisedAssumptions": [
+              "1-3 BFF services today and no dedicated platform team",
+              "Codegen from a shared OpenAPI spec already exists or is cheap to adopt",
+              "Per-version deprecation work is calendar-bound and model-invariant"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C16",
+        "author": "B",
+        "roundCreated": 2,
+        "statement": "Partners stay on frozen OpenAPI, so composition covers only web+iOS; iOS runs 3-4 live versions, so surfaces are 6-8 — and Federation does not shrink that, since old builds still pin old field shapes.",
+        "assumptions": [
+          "Third-party consumers are permanently excluded from the graph",
+          "iOS version tail is real: 3-4 concurrent builds pin distinct response shapes",
+          "A supergraph must serve deprecated fields to old builds for N-2 release cycles"
+        ],
+        "evidence": [
+          "C10 assumption: third-party API consumers stay on a frozen OpenAPI contract regardless of outcome",
+          "C1 already concedes codegen removes mechanical DTO duplication"
+        ],
+        "confidence": 0.65,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 3,
+            "triggerChallengeId": "CH12",
+            "previousStatement": "If partners stay on frozen OpenAPI (A's own C10 assumption), Federation's 'unify multi-client composition' benefit covers only web + iOS — two clients that one typed BFF plus codegen already serves — so the composition win never reaches the surface where duplication is most expensive.",
+            "previousAssumptions": [
+              "Third-party consumers are permanently excluded from the graph",
+              "Two first-party clients is a small enough fan-out that 1-2 BFFs cover it"
+            ],
+            "revisedStatement": "Partners stay on frozen OpenAPI, so composition covers only web+iOS; iOS runs 3-4 live versions, so surfaces are 6-8 — and Federation does not shrink that, since old builds still pin old field shapes.",
+            "revisedAssumptions": [
+              "Third-party consumers are permanently excluded from the graph",
+              "iOS version tail is real: 3-4 concurrent builds pin distinct response shapes",
+              "A supergraph must serve deprecated fields to old builds for N-2 release cycles"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C17",
+        "author": "A",
+        "roundCreated": 3,
+        "statement": "Surface count, not client count, is the axis: 3-4 live iOS builds mean 6-8 divergent shapes; the supergraph centralizes them in one @deprecated schema but still serves N-2 — a spec-upkeep win, not fewer shapes.",
+        "assumptions": [
+          "GraphQL @deprecated is annotation-only, so resolvers must keep returning old field shapes until old builds age out",
+          "The measurable saving is maintaining one annotated schema instead of 6-8 forked OpenAPI specs plus their BFF code paths",
+          "The N-2 dual-serving calendar is model-invariant and drops out of the Federation-vs-BFF comparison"
+        ],
+        "evidence": [
+          "Measurable in one week from existing API gateway logs keyed by client version; no new instrumentation required"
+        ],
+        "confidence": 0.68,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 4,
+            "triggerChallengeId": "CH14",
+            "previousStatement": "Client count understates surface count: iOS keeps 3-4 concurrent app versions, so a 2-client platform maintains 6-8 divergent contract surfaces — the real axis on which BFF cost scales and the supergraph's single versioned type wins.",
+            "previousAssumptions": [
+              "App-version telemetry shows a long tail of older iOS builds that cannot be force-upgraded",
+              "The BFF serves versioned response shapes rather than enforcing a hard minimum app version"
+            ],
+            "revisedStatement": "Surface count, not client count, is the axis: 3-4 live iOS builds mean 6-8 divergent shapes; the supergraph centralizes them in one @deprecated schema but still serves N-2 — a spec-upkeep win, not fewer shapes.",
+            "revisedAssumptions": [
+              "GraphQL @deprecated is annotation-only, so resolvers must keep returning old field shapes until old builds age out",
+              "The measurable saving is maintaining one annotated schema instead of 6-8 forked OpenAPI specs plus their BFF code paths",
+              "The N-2 dual-serving calendar is model-invariant and drops out of the Federation-vs-BFF comparison"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C18",
+        "author": "B",
+        "roundCreated": 3,
+        "statement": "Deprecation cost is model-invariant and should drop out of the Federation-vs-BFF comparison; the decision then rests on C10's preconditions, where the missing router/registry owner is decisive at 25 engineers.",
+        "assumptions": [
+          "iOS version tails persist under both models",
+          "GraphQL deprecation is advisory, not enforcement",
+          "No dedicated platform owner exists at 25 engineers"
+        ],
+        "evidence": [
+          "GraphQL @deprecated keeps fields in the schema until resolvers are removed",
+          "C10 requires a named router/registry owner; C7 and C15 assume none exists here"
+        ],
+        "confidence": 0.68,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      }
+    ],
+    "challenges": [
+      {
+        "id": "CH1",
+        "author": "A",
+        "roundCreated": 1,
+        "targetClaimId": "C6",
+        "flawType": "assumption",
+        "argument": "Fixed shape doesn't bound cost: BFF endpoints already take filter/sort/page params, and each new screen adds a reviewed plan, so review burden scales with clients x screens; GraphQL cost limits are one uniform mechanism.",
+        "counterEvidence": "REST clients routinely fan out 5-10 calls per screen, so aggregate origin load is caller-chosen in REST too; depth/complexity limits are enforced once at the router rather than re-derived per endpoint.",
+        "status": "revised",
+        "resolution": {
+          "round": 1,
+          "byAgent": "B",
+          "action": "REVISE",
+          "detail": "Per-request cost is bounded and capacity-planable under REST, but aggregate origin load is caller-chosen in both models; the real differentiator is variance and tail predictability, not total volume."
+        }
+      },
+      {
+        "id": "CH2",
+        "author": "A",
+        "roundCreated": 1,
+        "targetClaimId": "C7",
+        "flawType": "tradeoff",
+        "argument": "Deployable count may not rise: the router is one stateless deployable replacing N BFFs, and subgraphs are the existing services; composition errors are caught in CI schema checks, not at runtime.",
+        "counterEvidence": "Apollo Router and WunderGraph Cosmo ship as single stateless containers; rover subgraph check / Cosmo schema checks block breaking compositions pre-merge, making gateway failure modes symmetric with a shared BFF.",
+        "status": "rebutted",
+        "resolution": {
+          "round": 1,
+          "byAgent": "B",
+          "action": "DEFEND",
+          "detail": "Subgraphs aren't existing services: each needs @key fields and reference resolvers, and the registry is a new control-plane dependency with its own CI gate and on-call. CI catches breaking compositions, not partial failures.",
+          "evidence": [
+            "Mechanism: entity reference resolvers are new per-subgraph code, not configuration",
+            "Mechanism: the router is one deployable, but the schema registry is a separate control-plane service or vendor with its own auth and failure surface"
+          ]
+        }
+      },
+      {
+        "id": "CH3",
+        "author": "B",
+        "roundCreated": 1,
+        "targetClaimId": "C1",
+        "flawType": "assumption",
+        "argument": "Duplication relocates, not vanishes: per-surface field sets, scopes and deprecation windows become nullable fields and @include branches in the supergraph. OpenAPI DTOs can be codegen'd from one shared spec.",
+        "counterEvidence": "openapi-generator / TypeSpec / shared model packages generate per-client DTOs from a single contract, so 'redefined per surface' is a tooling choice, not a REST property.",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "Codegen from one OpenAPI spec removes mechanical DTO duplication; the residual per-surface cost is divergent field sets, scopes, and deprecation windows, which a supergraph centralizes but BFFs still fork."
+        }
+      },
+      {
+        "id": "CH4",
+        "author": "B",
+        "roundCreated": 1,
+        "targetClaimId": "C3",
+        "flawType": "edge_case",
+        "argument": "Allowlisting bounds cost only for clients you control; third parties need per-partner operation registries and budgets — a bespoke quota system. Cost limits cap planner work, not subgraph fan-out.",
+        "counterEvidence": "A public GraphQL API's whole value is open schema access; forcing partners into a curated allowlist contradicts the stated benefit and adds a release process per partner.",
+        "status": "rebutted",
+        "resolution": {
+          "round": 2,
+          "byAgent": "A",
+          "action": "DEFEND",
+          "detail": "CH4 assumes partners query the graph, but my position keeps them on frozen OpenAPI; and cost models that multiply by pagination args do bound subgraph fan-out, not just planner work.",
+          "evidence": [
+            "Apollo Router cost analysis multiplies list fields by first/last arguments",
+            "C4 and C10 place third parties on a frozen REST contract, not the graph"
+          ]
+        }
+      },
+      {
+        "id": "CH5",
+        "author": "B",
+        "roundCreated": 1,
+        "targetClaimId": "C4",
+        "flawType": "tradeoff",
+        "argument": "Persisted GET restores cacheability, not hit ratio: the key is query ID + full variable set, so any user-scoped variable explodes key cardinality. REST path-keyed public endpoints keep that benefit without a registry.",
+        "counterEvidence": "@cacheControl sets response headers; it does not make variables part of a low-cardinality cache key. The metric to compare is hit ratio, not cacheability.",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "Persisted GET restores edge caching only for the anonymous, low-cardinality read subset; for user-scoped reads neither model caches, so hit ratio — not cacheability — decides, and that subset must be measured."
+        }
+      },
+      {
+        "id": "CH6",
+        "author": "B",
+        "roundCreated": 1,
+        "targetClaimId": "C9",
+        "flawType": "factual",
+        "argument": "Omits entity reference resolvers per subgraph, gateway auth/rate-limit/tracing parity, registry on-call, and dual-running REST for partners. 'Router is configuration' fails once auth directives and error mapping land.",
+        "counterEvidence": "Entity reference resolvers are hand-written code per subgraph; gateway-level tracing to debug partial failures is a build, not a config flag.",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "Honest adoption cost: ~1-1.5 FTE platform owner, 10-14 weeks to first production subgraph, including hand-written entity resolvers, gateway auth/tracing parity, and dual-running REST for partners."
+        }
+      },
+      {
+        "id": "CH7",
+        "author": "B",
+        "roundCreated": 1,
+        "targetClaimId": "C10",
+        "flawType": "logical",
+        "argument": "Rule omits a fourth constraint: partners on frozen OpenAPI mean the REST surface never retires, so Federation is additive cost, not replacement. Dual stacks are the default outcome, not an edge case.",
+        "counterEvidence": "C8 already concedes rollback requires retaining the REST layer; C10 then treats that retained layer as free.",
+        "status": "rebutted",
+        "resolution": {
+          "round": 2,
+          "byAgent": "A",
+          "action": "DEFEND",
+          "detail": "C10 already prices the retained layer: a frozen partner contract adds no new fields or versions, so its marginal maintenance is near-zero — unlike three actively evolving BFFs.",
+          "evidence": [
+            "C10 assumption: third-party consumers stay on a frozen OpenAPI contract regardless",
+            "Frozen contracts add no new DTOs, so churn cost approaches zero"
+          ]
+        }
+      },
+      {
+        "id": "CH8",
+        "author": "A",
+        "roundCreated": 2,
+        "targetClaimId": "C12",
+        "flawType": "logical",
+        "argument": "C12's premise undercuts its conclusion: if CDN offload is small under both models, the caching differentiator is neutralized and the decision collapses to schema ownership — where the supergraph, not three BFFs, wins.",
+        "counterEvidence": "C12 asserts the decision 'collapses to schema ownership and ops cost — where REST BFFs win' without justifying why schema ownership favors BFFs.",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "B",
+          "action": "REVISE",
+          "detail": "Measure the user-scoped read share first: if it exceeds ~50%, CDN offload is small under both models and the caching differentiator is neutralized — the decision then turns on ops cost and C10's ownership preconditions, not on cacheability."
+        }
+      },
+      {
+        "id": "CH9",
+        "author": "A",
+        "roundCreated": 2,
+        "targetClaimId": "C11",
+        "flawType": "assumption",
+        "argument": "C11 assumes human cross-team review; composition checks run per-PR in CI in minutes, and the BFF alternative hides the same shared-entity coupling until runtime breakage instead of a failing check.",
+        "counterEvidence": "Apollo Rover / Cosmo schema checks gate subgraph PRs automatically; shared model packages in BFFs break at deploy, not at review.",
+        "status": "rebutted",
+        "resolution": {
+          "round": 2,
+          "byAgent": "B",
+          "action": "DEFEND",
+          "detail": "CH9 attacks detection latency, not coordination cost: Rover/Cosmo checks flag a broken composition in minutes, but they cannot assign field ownership — the owning subgraph must still add the field and its @key reference resolver, a human cross-team negotiation.",
+          "evidence": [
+            "Mechanism: composition CI fails a PR; resolving the failure requires an edit and approval in a different team's subgraph repo",
+            "Mechanism: at 25 engineers the BFF alternative's shared model package lives in one repo under one owning team, so its coupling is intra-team, not cross-team"
+          ]
+        }
+      },
+      {
+        "id": "CH10",
+        "author": "B",
+        "roundCreated": 2,
+        "targetClaimId": "C14",
+        "flawType": "logical",
+        "argument": "Reversibility dies at the client boundary: once web/iOS ship against the router schema, removing it requires client releases, and iOS review latency is not on the platform's schedule. If no client points at the router, the facade spike measures nothing about migration cost.",
+        "counterEvidence": "Apollo Router REST connectors need per-field mapping and convert one BFF call into N upstream calls, so 'zero domain rewrites' still adds a maintained mapping layer plus fan-out latency.",
+        "status": "revised",
+        "resolution": {
+          "round": 3,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "Phase 1 ships the router as a read-only shadow facade over existing REST BFFs — no domain rewrites, partners untouched — but it is a measurement harness, not a free lunch: reversibility holds only until the first client cutover."
+        }
+      },
+      {
+        "id": "CH11",
+        "author": "B",
+        "roundCreated": 2,
+        "targetClaimId": "C13",
+        "flawType": "edge_case",
+        "argument": "A single-subgraph 4-week spike cannot observe the failure modes that decide this: cross-subgraph entity-resolution hops (only appear at >=3 subgraphs), registry/composition CI load, and on-call burden — a tail phenomenon invisible in 4 weeks.",
+        "counterEvidence": "C9 already prices 1-1.5 FTE for adoption alone; steady-state on-call and schema-review load are additive and structurally unmeasurable inside a 4-week window.",
+        "status": "revised",
+        "resolution": {
+          "round": 3,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "The spike must run >=2 real subgraphs plus one synthetic third to exercise entity resolution, and pair with an 8-week post-cutover on-call measurement; 4 weeks alone tests C10's preconditions, not steady-state cost."
+        }
+      },
+      {
+        "id": "CH12",
+        "author": "A",
+        "roundCreated": 3,
+        "targetClaimId": "C16",
+        "flawType": "assumption",
+        "argument": "C16 counts clients, not surfaces: iOS forces 3-4 live app versions, so web+iOS is 6-8 divergent contract surfaces, not two — exactly where one codegen'd BFF stops being cheap.",
+        "counterEvidence": "API gateway logs keyed by app version expose the concurrent-version tail; each live version pins a distinct response shape and its own deprecation window.",
+        "status": "revised",
+        "resolution": {
+          "round": 3,
+          "byAgent": "B",
+          "action": "REVISE",
+          "detail": "Partners stay on frozen OpenAPI, so composition covers only web+iOS; iOS runs 3-4 live versions, so surfaces are 6-8 — and Federation does not shrink that, since old builds still pin old field shapes."
+        }
+      },
+      {
+        "id": "CH13",
+        "author": "A",
+        "roundCreated": 3,
+        "targetClaimId": "C15",
+        "flawType": "factual",
+        "argument": "The 0.5 FTE figure prices field-set divergence only; it omits per-version deprecation windows and dual-served shapes, which scale with live app versions, not with client count.",
+        "counterEvidence": "Retiring a field requires N-2 release cycles of dual-serving — calendar-bound work that codegen cannot compress and that recurs per live version.",
+        "status": "revised",
+        "resolution": {
+          "round": 3,
+          "byAgent": "B",
+          "action": "REVISE",
+          "detail": "Steady-state still favors BFFs, but the BFF figure rises to ~0.8-1.0 FTE once per-version deprecation is priced; Federation stays ~1.5-2 FTE because that same calendar stacks on gateway/registry/resolver ops."
+        }
+      },
+      {
+        "id": "CH14",
+        "author": "B",
+        "roundCreated": 3,
+        "targetClaimId": "C17",
+        "flawType": "logical",
+        "argument": "A single supergraph type still carries deprecated fields for 3-4 live iOS builds; retirement needs the same N-2 dual-serving calendar, so the supergraph does not compress the version tail it claims to win on.",
+        "counterEvidence": "GraphQL @deprecated is annotation-only: resolvers must keep returning old field shapes until old builds age out, identical to versioned REST specs.",
+        "status": "revised",
+        "resolution": {
+          "round": 4,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "Surface count, not client count, is the axis: 3-4 live iOS builds mean 6-8 divergent shapes; the supergraph centralizes them in one @deprecated schema but still serves N-2 — a spec-upkeep win, not fewer shapes."
+        }
+      }
+    ]
+  },
+  "telemetry": {
+    "roundsExecuted": 4,
+    "maxRounds": 3,
+    "totalClaims": 18,
+    "activeClaims": 8,
+    "revisedClaims": 10,
+    "concededClaims": 0,
+    "unverifiedClaims": 3,
+    "totalChallenges": 14,
+    "openChallenges": 0,
+    "concededChallenges": 0,
+    "revisedChallenges": 10,
+    "rebuttedChallenges": 4,
+    "gateRejections": 0,
+    "blockedConcessions": 0,
+    "gateExhaustedTurns": 0,
+    "formatRetries": 0,
+    "durationMs": 133586,
+    "tokenUsage": {
+      "agentA": {
+        "promptTokens": 14188,
+        "completionTokens": 16759,
+        "totalTokens": 30947,
+        "reasoningTokens": 12740
+      },
+      "agentB": {
+        "promptTokens": 10845,
+        "completionTokens": 16222,
+        "totalTokens": 27067,
+        "reasoningTokens": 12015
+      },
+      "total": {
+        "promptTokens": 25033,
+        "completionTokens": 32981,
+        "totalTokens": 58014,
+        "reasoningTokens": 24755
+      }
+    }
+  }
+}

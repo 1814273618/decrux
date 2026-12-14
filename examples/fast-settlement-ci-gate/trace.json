@@ -1,0 +1,1480 @@
+{
+  "schemaVersion": "0.1.0",
+  "runId": "2c8d9fd2-4d50-401c-b637-7826451551a1",
+  "timestamp": "2026-12-09T09:07:16.058Z",
+  "question": "AI 代码审查应该作为 CI 的强制阻断门禁（Blocking Gate），还是仅作为非阻断建议（Advisory）？",
+  "preset": "general",
+  "models": {
+    "agentA": "deepseek-v4.1-flash",
+    "agentB": "deepseek-v4.1-flash"
+  },
+  "config": {
+    "maxRounds": 2,
+    "maxGateRetries": 2,
+    "settlementPhase": true,
+    "compactLedger": true,
+    "positions": {
+      "A": "对高确定性的安全与正确性规则设为 CI 强制阻断门禁，把缺陷拦截在合入前",
+      "B": "保持 Advisory 非阻断建议，避免误报和告警疲劳破坏研发信任与交付速度"
+    },
+    "hasSharedContext": false,
+    "hasPrivateContextA": false,
+    "hasPrivateContextB": false
+  },
+  "blindDrafts": {
+    "A": {
+      "agent": "A",
+      "positionSummary": "AI 代码审查不应整体阻断或整体放行，而应按规则精度分级：对可验证、高精度、高后果的规则（密钥泄露、注入类模式、类型/编译错误、许可证违规）设为 CI 强制阻断门禁，把缺陷拦截在合入前；对主观性、低精度建议保持 Advisory。阻断与否的判据是规则的历史误报率，而非 AI 的模型能力。",
+      "keyAssumptions": [
+        "“高确定性规则”与“主观建议”可被清晰分类，且分类本身可审计、可版本化",
+        "团队具备回放历史 PR 以测量单规则误报率的工程能力",
+        "组织愿意维护带审计与到期机制的一键豁免通道，防止门禁被绕过或永久豁免",
+        "合入后缺陷的修复成本显著高于合入前，否则阻断的收益基础不成立",
+        "阻断规则集保持小而稳定，新增阻断规则需通过精度门槛评审"
+      ],
+      "appliedOperations": [
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C1",
+          "statement": "对历史 PR 回放测得误报率低于约 5% 的规则，设为阻断门禁的净收益为正；误报率显著高于该阈值的规则应保持 Advisory。",
+          "confidence": 0.75,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C2",
+          "statement": "告警疲劳由告警总量与告警精度驱动，而非由“是否存在阻断机制”驱动；因此“少量高精度规则阻断 + 其余全部建议”的分级方案不会显著提升疲劳度。",
+          "confidence": 0.7,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C3",
+          "statement": "同一高危缺陷以非阻断评论呈现时，开发者采纳率显著低于以失败检查呈现时；因此 Advisory 对高危缺陷的拦截是概率性的、不可作为控制措施依赖。",
+          "confidence": 0.7,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C4",
+          "statement": "阻断门禁的净收益在边界条件下反转：若 P95 反馈时间超过约 5 分钟，或豁免需跨团队审批，则阻断成本超过拦截收益，此时应降级为 Advisory。",
+          "confidence": 0.65,
+          "verified": true,
+          "tags": []
+        }
+      ],
+      "usage": {
+        "promptTokens": 532,
+        "completionTokens": 1899,
+        "totalTokens": 2431,
+        "reasoningTokens": 971
+      },
+      "latencyMs": 8287,
+      "formatRetries": 0,
+      "reasoningChars": 2609
+    },
+    "B": {
+      "agent": "B",
+      "positionSummary": "在 AI 审查的精度尚未被校准、判定不可复现之前，应保持 Advisory 非阻断：阻断职责应交给确定性、高精度的规则引擎（测试、SAST、secret 扫描），AI 审查的边际价值在召回广度而非门禁精度；否则误报会被放大为交付阻塞与信任崩塌。",
+      "keyAssumptions": [
+        "团队已具备测试、人工 review、SAST 等替代性阻断手段，AI 审查不是唯一质量防线",
+        "在本决策语境下，误报成本（交付延迟 + 研发信任损耗）高于漏报成本",
+        "AI 审查当前不提供经过校准的置信度分数，无法按置信度分层设置阻断阈值",
+        "组织缺乏足够的人工仲裁带宽来消化阻断门禁产生的全部 AI 判定",
+        "边界条件：若某类规则被证明在真实仓库上精度接近确定性工具且判定可复现，则该类规则可以例外地设为阻断——这正是本主张的可证伪边界"
+      ],
+      "appliedOperations": [
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C5",
+          "statement": "LLM 代码审查对同一 diff 的判定不可复现（受采样、上下文窗口与提示微小变化影响），而 CI 阻断门禁的语义前提是判定可复现、可审计，因此把 AI 审查设为阻断门禁等于把随机性引入交付关键路径。",
+          "confidence": 0.72,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C6",
+          "statement": "当 AI 审查的误报被提升为阻断时，开发者会发展出绕过行为（强制合并、管理员覆盖、拆分 PR 规避触发），使门禁的实际覆盖率低于名义覆盖率，净效果可能比 advisory 更差。",
+          "confidence": 0.65,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C7",
+          "statement": "误报的成本结构不对称：advisory 下一条误报的成本约等于一次可忽略的通知，阻断下一条误报的成本等于一次人工仲裁加一次交付延迟，因此同等误报率下阻断的总成本显著更高。",
+          "confidence": 0.7,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C8",
+          "statement": "高确定性安全与正确性规则本就应由确定性工具（单元测试、类型检查、SAST、secret 扫描）承担阻断职责；让 AI 审查承担同一职责，是用低精度、不可复现的工具替换高精度、可复现的工具，属于负向替代。",
+          "confidence": 0.68,
+          "verified": true,
+          "tags": []
+        }
+      ],
+      "usage": {
+        "promptTokens": 545,
+        "completionTokens": 2072,
+        "totalTokens": 2617,
+        "reasoningTokens": 1074
+      },
+      "latencyMs": 9006,
+      "formatRetries": 0,
+      "reasoningChars": 3237
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "turns": [
+        {
+          "round": 1,
+          "agent": "A",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "维持“高确定性安全与正确性规则应设为阻断门禁”的立场，但把阻断范围收窄为“不可逆后果 × 历史回放精度≥95%”的≤5条规则，并用一键豁免+异步复核消除误报的同步成本；其余规则保持 Advisory。",
+              "operations": [
+                {
+                  "statement": "阻断与 Advisory 的单次误报成本差来自“同步 vs 异步”而非“阻断 vs 建议”：对阻断规则提供一键豁免+自动留痕+24小时内异步复核，可把该成本差压到接近零。",
+                  "assumptions": [
+                    "豁免可在 PR 界面一键完成，不触发跨团队审批",
+                    "豁免记录可审计，并回流为规则精度回归数据"
+                  ],
+                  "evidence": [
+                    "机制：误报成本的不对称性由处理路径决定；把仲裁动作移出合并关键路径即消除该不对称。",
+                    "边界：若组织强制豁免走跨团队审批，本机制失效，此时应降级为 Advisory（与 C4 边界一致）。"
+                  ],
+                  "confidence": 0.7,
+                  "op": "ASSERT"
+                },
+                {
+                  "statement": "阻断规则集准入应采用“不可逆性 × 精度”双阈值：仅当缺陷后果不可逆且历史回放精度≥95% 时允许阻断，总数上限 5 条并季度复核；已被确定性工具高精度覆盖的规则不纳入 AI 阻断集。",
+                  "assumptions": [
+                    "缺陷后果可按可逆性二分：不可逆（密钥泄露、越权、数据破坏）vs 可逆（一次修复 PR 即可）",
+                    "团队能维护并季度复核一份 ≤5 条的阻断规则清单"
+                  ],
+                  "evidence": [
+                    "机制：不可逆缺陷的逃逸成本无上界，可逆缺陷的逃逸成本有上界，双阈值把阻断面限制在收益无上界的子集。",
+                    "机制：规则条数上限直接约束告警总量，从源头而非事后抑制来控制疲劳度。"
+                  ],
+                  "confidence": 0.68,
+                  "op": "ASSERT"
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C5",
+                  "flawType": "assumption",
+                  "argument": "C5 把“LLM 采样”等同于“AI 审查”，但门禁只需判定函数对同一输入稳定，不需模型内部确定：按 diff hash 缓存判定+3 次投票取多数+固定规则版本，即可把翻转率压到可审计水平。C5 自己给出的检验方式恰好说明翻转率是可测量、可修复的工程参数，而非语义不兼容。",
+                  "counterEvidence": "对同一 commit 按 diff hash 复用审查结论已是常见实现；翻转率是可观测指标，不是不可消除的本质属性。"
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C7",
+                  "flawType": "tradeoff",
+                  "argument": "C7 的“阻断误报必须同步消解”是策略选择而非机制必然：若豁免被设计为一键异步动作，阻断误报与 Advisory 误报同样落在异步路径，成本差随之消失。C7 未区分“阻断”与“阻断+无豁免通道”这两种不同设计。",
+                  "counterEvidence": "可检验：在提供一键豁免的阻断组与 Advisory 组之间对比每千次审查的人工仲裁工时，若差异不显著则 C7 的成本不对称前提被证伪。"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 2409,
+                "completionTokens": 3199,
+                "totalTokens": 5608,
+                "reasoningTokens": 2337
+              },
+              "latencyMs": 11785,
+              "formatRetries": 0,
+              "reasoningChars": 7633
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 1,
+              "claimId": "C9",
+              "statement": "阻断与 Advisory 的单次误报成本差来自“同步 vs 异步”而非“阻断 vs 建议”：对阻断规则提供一键豁免+自动留痕+24小时内异步复核，可把该成本差压到接近零。",
+              "confidence": 0.7,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 1,
+              "claimId": "C10",
+              "statement": "阻断规则集准入应采用“不可逆性 × 精度”双阈值：仅当缺陷后果不可逆且历史回放精度≥95% 时允许阻断，总数上限 5 条并季度复核；已被确定性工具高精度覆盖的规则不纳入 AI 阻断集。",
+              "confidence": 0.68,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 1,
+              "challengeId": "CH1",
+              "targetClaimId": "C5",
+              "flawType": "assumption",
+              "argument": "C5 把“LLM 采样”等同于“AI 审查”，但门禁只需判定函数对同一输入稳定，不需模型内部确定：按 diff hash 缓存判定+3 次投票取多数+固定规则版本，即可把翻转率压到可审计水平。C5 自己给出的检验方式恰好说明翻转率是可测量、可修复的工程参数，而非语义不兼容。",
+              "counterEvidence": "对同一 commit 按 diff hash 复用审查结论已是常见实现；翻转率是可观测指标，不是不可消除的本质属性。"
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 1,
+              "challengeId": "CH2",
+              "targetClaimId": "C7",
+              "flawType": "tradeoff",
+              "argument": "C7 的“阻断误报必须同步消解”是策略选择而非机制必然：若豁免被设计为一键异步动作，阻断误报与 Advisory 误报同样落在异步路径，成本差随之消失。C7 未区分“阻断”与“阻断+无豁免通道”这两种不同设计。",
+              "counterEvidence": "可检验：在提供一键豁免的阻断组与 Advisory 组之间对比每千次审查的人工仲裁工时，若差异不显著则 C7 的成本不对称前提被证伪。"
+            }
+          ],
+          "gateExhausted": false
+        },
+        {
+          "round": 1,
+          "agent": "B",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "维持 Advisory 立场：阻断的净收益被缺陷先验率、单规则触发频率、信任损耗与绕过成本共同侵蚀；可复现性可通过缓存+投票购买，但非免费，且只降方差、不纠正系统性偏差。",
+              "operations": [
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C5",
+                  "triggerChallengeId": "CH1",
+                  "revisedStatement": "AI 审查默认不可复现；缓存+多次投票可把翻转率降到可审计水平，但代价是延迟与算力，且只降方差、不降系统性偏差——可复现性是可购买的工程属性，不是免费前提。",
+                  "revisedAssumptions": [
+                    "按 diff hash 缓存会因 rebase/amend 失效，需处理缓存陈旧与规则版本漂移",
+                    "投票降低判定方差，但不纠正系统性误报（偏差）",
+                    "达成可复现性的延迟与算力成本必须计入阻断总成本"
+                  ]
+                },
+                {
+                  "op": "DEFEND",
+                  "targetClaimId": "C7",
+                  "targetChallengeId": "CH2",
+                  "argument": "CH2 只消除了“仲裁工时”这一腿，未消除“强制中断”：一键豁免仍要求开发者在合并决策点停下、阅读、判定并操作，而 advisory 可零动作批量忽略；规模化豁免即 C6 的绕过，等于把门禁退化为带额外步骤的 advisory。",
+                  "evidence": [
+                    "上下文切换成本独立于仲裁是否异步，发生在决策点而非复核点",
+                    "豁免率可作为门禁实际失效的代理指标，豁免越便利该指标越接近 advisory"
+                  ]
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C1",
+                  "flawType": "logical",
+                  "argument": "C1 的 5% 阈值混淆 FPR 与 1-精度：在缺陷先验率约 1% 的 PR 流中，5% FPR 对应精度仅约 17%，多数告警仍是误报，净收益为负；阈值必须绑定先验率与 PPV 才有意义。",
+                  "counterEvidence": "贝叶斯测算：先验 1%、FPR 5%、召回 90% → 精度约 15%；阈值不随先验率调整则“净收益为正”的结论直接反转。"
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C10",
+                  "flawType": "logical",
+                  "argument": "C10 称“规则条数上限直接约束告警总量”，但告警量≈规则数×单规则触发频率；一条高触发率的不可逆规则即可在 30% 的 PR 上触发，5 条上限无法约束总量，该机制不成立。",
+                  "counterEvidence": "可检验：统计每条阻断规则的触发率分布；若单规则触发率方差大，则条数上限与告警总量弱相关。"
+                },
+                {
+                  "statement": "AI 审查相对确定性工具的增量价值集中在高召回、低确定性的长尾发现；阻断门禁只接纳高精度规则，会系统性丢弃这部分增量价值，使 AI 审查退化为确定性工具的劣质复制品。",
+                  "assumptions": [
+                    "确定性工具已覆盖已知模式，AI 的边际贡献主要在未知/长尾缺陷",
+                    "高召回与高精度在单模型上不可兼得，阻断位强制选择高精度"
+                  ],
+                  "evidence": [
+                    "机制：阻断位要求低误报，等价于对 AI 输出做高精度筛选，而长尾发现天然低置信",
+                    "可检验：按置信度分桶统计 AI 发现的真实缺陷分布；若真实缺陷集中于低置信桶，则阻断会丢弃主要价值"
+                  ],
+                  "confidence": 0.66,
+                  "op": "ASSERT"
+                },
+                {
+                  "statement": "阻断误报对信任的破坏是非对称的：一次阻断误报造成的信任损失需要多次正确拦截才能修复，因此同等误报率下阻断的信任成本高于 advisory，并加速开发者对 AI 审查的整体不信任。",
+                  "assumptions": [
+                    "信任校准对负向事件更敏感（负向不对称）",
+                    "信任下降会外化为更高的豁免率与更低的审查结果采纳率"
+                  ],
+                  "evidence": [
+                    "机制：阻断误报强制开发者付出可见代价，advisory 误报无强制代价，二者记忆权重不同",
+                    "可检验：对比阻断组与 advisory 组在经历一次误报后的豁免率/采纳率变化；若无差异则证伪"
+                  ],
+                  "confidence": 0.62,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 3057,
+                "completionTokens": 6091,
+                "totalTokens": 9148,
+                "reasoningTokens": 4955
+              },
+              "latencyMs": 24437,
+              "formatRetries": 0,
+              "reasoningChars": 17244
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "REVISE",
+              "agent": "B",
+              "round": 1,
+              "targetClaimId": "C5",
+              "triggerChallengeId": "CH1",
+              "revisedStatement": "AI 审查默认不可复现；缓存+多次投票可把翻转率降到可审计水平，但代价是延迟与算力，且只降方差、不降系统性偏差——可复现性是可购买的工程属性，不是免费前提。",
+              "revisedAssumptions": [
+                "按 diff hash 缓存会因 rebase/amend 失效，需处理缓存陈旧与规则版本漂移",
+                "投票降低判定方差，但不纠正系统性误报（偏差）",
+                "达成可复现性的延迟与算力成本必须计入阻断总成本"
+              ]
+            },
+            {
+              "op": "DEFEND",
+              "agent": "B",
+              "round": 1,
+              "targetClaimId": "C7",
+              "targetChallengeId": "CH2",
+              "argument": "CH2 只消除了“仲裁工时”这一腿，未消除“强制中断”：一键豁免仍要求开发者在合并决策点停下、阅读、判定并操作，而 advisory 可零动作批量忽略；规模化豁免即 C6 的绕过，等于把门禁退化为带额外步骤的 advisory。",
+              "evidence": [
+                "上下文切换成本独立于仲裁是否异步，发生在决策点而非复核点",
+                "豁免率可作为门禁实际失效的代理指标，豁免越便利该指标越接近 advisory"
+              ]
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 1,
+              "challengeId": "CH3",
+              "targetClaimId": "C1",
+              "flawType": "logical",
+              "argument": "C1 的 5% 阈值混淆 FPR 与 1-精度：在缺陷先验率约 1% 的 PR 流中，5% FPR 对应精度仅约 17%，多数告警仍是误报，净收益为负；阈值必须绑定先验率与 PPV 才有意义。",
+              "counterEvidence": "贝叶斯测算：先验 1%、FPR 5%、召回 90% → 精度约 15%；阈值不随先验率调整则“净收益为正”的结论直接反转。"
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 1,
+              "challengeId": "CH4",
+              "targetClaimId": "C10",
+              "flawType": "logical",
+              "argument": "C10 称“规则条数上限直接约束告警总量”，但告警量≈规则数×单规则触发频率；一条高触发率的不可逆规则即可在 30% 的 PR 上触发，5 条上限无法约束总量，该机制不成立。",
+              "counterEvidence": "可检验：统计每条阻断规则的触发率分布；若单规则触发率方差大，则条数上限与告警总量弱相关。"
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 1,
+              "claimId": "C11",
+              "statement": "AI 审查相对确定性工具的增量价值集中在高召回、低确定性的长尾发现；阻断门禁只接纳高精度规则，会系统性丢弃这部分增量价值，使 AI 审查退化为确定性工具的劣质复制品。",
+              "confidence": 0.66,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 1,
+              "claimId": "C12",
+              "statement": "阻断误报对信任的破坏是非对称的：一次阻断误报造成的信任损失需要多次正确拦截才能修复，因此同等误报率下阻断的信任成本高于 advisory，并加速开发者对 AI 审查的整体不信任。",
+              "confidence": 0.62,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        }
+      ],
+      "newAsserts": 4,
+      "newChallenges": 4,
+      "openChallengesAtEnd": 2,
+      "consecutiveStagnantRounds": 0
+    },
+    {
+      "round": 2,
+      "turns": [
+        {
+          "round": 2,
+          "agent": "A",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "立场不变：不可逆的安全与正确性缺陷应在合入前阻断。但准入标准从固定 FPR 改为随先验率调整的 PPV 与成本比双约束，并用触发率预算与季度退出机制替代规则条数上限来控制告警总量。",
+              "operations": [
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C1",
+                  "triggerChallengeId": "CH3",
+                  "revisedStatement": "阻断准入应以 PPV 而非 FPR 定义并随先验率调整：先验 1% 的 PR 流中，PPV≥50% 约等价于 FPR≤1%；固定 5% FPR 不构成准入标准。",
+                  "revisedAssumptions": [
+                    "团队能估计目标缺陷在 PR 流中的先验率，或至少能按规则分桶估计触发率",
+                    "历史回放可同时产出召回与误报，从而计算 PPV 而非仅 FPR",
+                    "PPV 门槛按缺陷后果的可逆性分档设定，而非全规则统一"
+                  ]
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C10",
+                  "triggerChallengeId": "CH4",
+                  "revisedStatement": "阻断准入用“不可逆性 × PPV”双阈值，并以“每百 PR 触发次数≤5”的告警预算替代规则条数上限，因为告警量由触发率而非规则数决定。",
+                  "revisedAssumptions": [
+                    "每条阻断规则的触发率可在影子模式中实测，且分布方差大需逐条设预算",
+                    "告警预算可按季度随代码库与规则版本重新校准",
+                    "已被确定性工具高精度覆盖的规则仍不纳入 AI 阻断集"
+                  ]
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C8",
+                  "flawType": "logical",
+                  "argument": "C8 把“确定性”偷换为“高精度”：SAST 与 secret 扫描器对同一输入判定稳定，但规则误报率常达 30% 以上，可复现不等于低误报，二者正交。",
+                  "counterEvidence": "业界 SAST 基准测试中多数规则 FPR 显著高于 5%；若确定性工具精度本就不达标，则“负向替代”结论不成立，真正变量是精度而非工具类型。"
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C11",
+                  "flawType": "edge_case",
+                  "argument": "C11 依赖“阻断/建议二选一”的假二分：同一次 AI 运行可同时输出 ≤5 条阻断规则与全量建议发现，长尾价值并未被丢弃，只是不被阻断。",
+                  "counterEvidence": "可检验：统计阻断上线后建议通道的长尾发现数量与采纳率；若与纯 advisory 组无显著差异，则“阻断丢弃增量价值”被证伪。"
+                },
+                {
+                  "statement": "对不可逆缺陷，即使 PPV 仅 15%，只要单次逃逸成本超过单次误报处理成本约 6 倍，阻断的期望净收益仍为正；因此阈值应由成本比与 PPV 共同决定。",
+                  "assumptions": [
+                    "密钥泄露、越权、数据破坏的逃逸成本可给出保守下界估计",
+                    "单次误报处理成本可按分钟级工时折算",
+                    "成本比在季度复核中可被重新校准"
+                  ],
+                  "evidence": [
+                    "机制：期望成本= (1−PPV)×误报成本，期望收益= PPV×逃逸成本；PPV=15% 时盈亏平衡点为逃逸成本≈5.7×误报成本，安全类缺陷远超该比值。"
+                  ],
+                  "confidence": 0.72,
+                  "op": "ASSERT"
+                },
+                {
+                  "statement": "每条阻断规则须设退出机制：以“每季度拦截的真实不可逆缺陷数”为唯一 KPI，连续两季度为 0 即自动降级为 Advisory，防止门禁腐化为噪声源。",
+                  "assumptions": [
+                    "被拦截项可被人工标注为真/假阳性并回流统计",
+                    "团队愿意接受规则自动下线带来的短期覆盖缺口",
+                    "季度周期足以积累统计显著的拦截样本"
+                  ],
+                  "evidence": [
+                    "机制：门禁的主要长期风险不是首次误报，而是规则漂移后无人下线的持续噪声；自动退出把维护成本从“主动审计”降为“默认衰减”。"
+                  ],
+                  "confidence": 0.66,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 3585,
+                "completionTokens": 3385,
+                "totalTokens": 6970,
+                "reasoningTokens": 2274
+              },
+              "latencyMs": 14457,
+              "formatRetries": 0,
+              "reasoningChars": 7681
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 2,
+              "targetClaimId": "C1",
+              "triggerChallengeId": "CH3",
+              "revisedStatement": "阻断准入应以 PPV 而非 FPR 定义并随先验率调整：先验 1% 的 PR 流中，PPV≥50% 约等价于 FPR≤1%；固定 5% FPR 不构成准入标准。",
+              "revisedAssumptions": [
+                "团队能估计目标缺陷在 PR 流中的先验率，或至少能按规则分桶估计触发率",
+                "历史回放可同时产出召回与误报，从而计算 PPV 而非仅 FPR",
+                "PPV 门槛按缺陷后果的可逆性分档设定，而非全规则统一"
+              ]
+            },
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 2,
+              "targetClaimId": "C10",
+              "triggerChallengeId": "CH4",
+              "revisedStatement": "阻断准入用“不可逆性 × PPV”双阈值，并以“每百 PR 触发次数≤5”的告警预算替代规则条数上限，因为告警量由触发率而非规则数决定。",
+              "revisedAssumptions": [
+                "每条阻断规则的触发率可在影子模式中实测，且分布方差大需逐条设预算",
+                "告警预算可按季度随代码库与规则版本重新校准",
+                "已被确定性工具高精度覆盖的规则仍不纳入 AI 阻断集"
+              ]
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 2,
+              "challengeId": "CH5",
+              "targetClaimId": "C8",
+              "flawType": "logical",
+              "argument": "C8 把“确定性”偷换为“高精度”：SAST 与 secret 扫描器对同一输入判定稳定，但规则误报率常达 30% 以上，可复现不等于低误报，二者正交。",
+              "counterEvidence": "业界 SAST 基准测试中多数规则 FPR 显著高于 5%；若确定性工具精度本就不达标，则“负向替代”结论不成立，真正变量是精度而非工具类型。"
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 2,
+              "challengeId": "CH6",
+              "targetClaimId": "C11",
+              "flawType": "edge_case",
+              "argument": "C11 依赖“阻断/建议二选一”的假二分：同一次 AI 运行可同时输出 ≤5 条阻断规则与全量建议发现，长尾价值并未被丢弃，只是不被阻断。",
+              "counterEvidence": "可检验：统计阻断上线后建议通道的长尾发现数量与采纳率；若与纯 advisory 组无显著差异，则“阻断丢弃增量价值”被证伪。"
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 2,
+              "claimId": "C13",
+              "statement": "对不可逆缺陷，即使 PPV 仅 15%，只要单次逃逸成本超过单次误报处理成本约 6 倍，阻断的期望净收益仍为正；因此阈值应由成本比与 PPV 共同决定。",
+              "confidence": 0.72,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 2,
+              "claimId": "C14",
+              "statement": "每条阻断规则须设退出机制：以“每季度拦截的真实不可逆缺陷数”为唯一 KPI，连续两季度为 0 即自动降级为 Advisory，防止门禁腐化为噪声源。",
+              "confidence": 0.66,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        },
+        {
+          "round": 2,
+          "agent": "B",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "默认保持 Advisory；仅当规则可复现、实测高精度、且收益按边际逃逸成本归因后仍为正时，才允许极少数规则进入阻断位。阻断的收益口径与统计功效是当前最大未验证环节。",
+              "operations": [
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C13",
+                  "flawType": "logical",
+                  "argument": "C13 用全量逃逸成本算收益，但多层防御下多数被放行的缺陷会被下游测试、灰度、运行时告警再拦一次，可归因于门禁的边际逃逸成本远低于该值；按边际值算，PPV=15% 的盈亏平衡点不成立。",
+                  "counterEvidence": "可检验：对门禁拦截项做放行回放，统计其中被下游层捕获的比例；若该比例 >70%，则 6 倍成本比高估了门禁的真实收益。"
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C14",
+                  "flawType": "edge_case",
+                  "argument": "C14 的“连续两季度真阳性为 0 即下线”缺乏统计功效：在每百 PR ≤5 次触发、PPV≈15% 时，两季度期望真阳性数常小于 1，会把有效规则按噪声下线。",
+                  "counterEvidence": "可检验：用实测触发率与 PPV 做泊松功效计算；若规则有效时 P(观测到 0 次真阳性) >30%，该退出机制的误杀率不可接受。"
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C8",
+                  "triggerChallengeId": "CH5",
+                  "revisedStatement": "确定性工具在阻断位的真实优势是可复现与可审计，而非必然更高精度；当 SAST 规则 FPR 达 30% 时，正确修法是调优或移出该规则，而不是把阻断位让给不可复现的 AI。",
+                  "revisedAssumptions": [
+                    "确定性工具精度须按规则实测，不能默认达标",
+                    "可复现性与精度正交，但可复现是可审计的必要条件",
+                    "低精度确定性规则应被调优或降级，而非由 AI 替代"
+                  ]
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C11",
+                  "triggerChallengeId": "CH6",
+                  "revisedStatement": "长尾价值不是丢在产出端而是丢在采纳端：按 A 的 C3，建议通道采纳率本就低，把长尾发现全部路由到建议通道、同时让阻断通道占据决策点注意力，等于事实性贬值。",
+                  "revisedAssumptions": [
+                    "承认同一次运行可同时产出阻断与建议发现",
+                    "注意力是零和的：阻断通道占用合并决策点的注意力",
+                    "建议通道采纳率可由阻断组与纯 advisory 组的 A/B 实测"
+                  ]
+                },
+                {
+                  "statement": "门禁收益须按边际逃逸成本计：多层防御下 AI 门禁拦下的缺陷多数会被下游再拦一次，可归因收益远低于全量逃逸成本，盈亏平衡点系统性偏向 Advisory。",
+                  "assumptions": [
+                    "目标缺陷类型在下游存在第二道拦截层（测试/灰度/运行时告警）",
+                    "边际成本可按防御层归因拆分"
+                  ],
+                  "evidence": [
+                    "机制：期望收益 = PPV × 边际逃逸成本，而非 PPV × 全量事故成本",
+                    "可检验：对门禁拦截项做放行回放，统计下游捕获比例"
+                  ],
+                  "confidence": 0.66,
+                  "op": "ASSERT"
+                },
+                {
+                  "statement": "门禁收益指标存在可观测性偏差：只统计被拦截项，不统计被绕过项与因预判拦截而改写、拆分、延迟的提交，因此上线后“拦截真实缺陷数”会系统性高估净收益。",
+                  "assumptions": [
+                    "绕过与规避行为不进入门禁日志",
+                    "开发者会预判门禁行为并调整提交策略"
+                  ],
+                  "evidence": [
+                    "机制：分母（本应触发但被规避的提交）不可观测，形成选择性统计",
+                    "可检验：对比门禁上线前后同类缺陷的逃逸率，而非拦截计数"
+                  ],
+                  "confidence": 0.64,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 4068,
+                "completionTokens": 3707,
+                "totalTokens": 7775,
+                "reasoningTokens": 2638
+              },
+              "latencyMs": 13209,
+              "formatRetries": 0,
+              "reasoningChars": 8772
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 2,
+              "challengeId": "CH7",
+              "targetClaimId": "C13",
+              "flawType": "logical",
+              "argument": "C13 用全量逃逸成本算收益，但多层防御下多数被放行的缺陷会被下游测试、灰度、运行时告警再拦一次，可归因于门禁的边际逃逸成本远低于该值；按边际值算，PPV=15% 的盈亏平衡点不成立。",
+              "counterEvidence": "可检验：对门禁拦截项做放行回放，统计其中被下游层捕获的比例；若该比例 >70%，则 6 倍成本比高估了门禁的真实收益。"
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 2,
+              "challengeId": "CH8",
+              "targetClaimId": "C14",
+              "flawType": "edge_case",
+              "argument": "C14 的“连续两季度真阳性为 0 即下线”缺乏统计功效：在每百 PR ≤5 次触发、PPV≈15% 时，两季度期望真阳性数常小于 1，会把有效规则按噪声下线。",
+              "counterEvidence": "可检验：用实测触发率与 PPV 做泊松功效计算；若规则有效时 P(观测到 0 次真阳性) >30%，该退出机制的误杀率不可接受。"
+            },
+            {
+              "op": "REVISE",
+              "agent": "B",
+              "round": 2,
+              "targetClaimId": "C8",
+              "triggerChallengeId": "CH5",
+              "revisedStatement": "确定性工具在阻断位的真实优势是可复现与可审计，而非必然更高精度；当 SAST 规则 FPR 达 30% 时，正确修法是调优或移出该规则，而不是把阻断位让给不可复现的 AI。",
+              "revisedAssumptions": [
+                "确定性工具精度须按规则实测，不能默认达标",
+                "可复现性与精度正交，但可复现是可审计的必要条件",
+                "低精度确定性规则应被调优或降级，而非由 AI 替代"
+              ]
+            },
+            {
+              "op": "REVISE",
+              "agent": "B",
+              "round": 2,
+              "targetClaimId": "C11",
+              "triggerChallengeId": "CH6",
+              "revisedStatement": "长尾价值不是丢在产出端而是丢在采纳端：按 A 的 C3，建议通道采纳率本就低，把长尾发现全部路由到建议通道、同时让阻断通道占据决策点注意力，等于事实性贬值。",
+              "revisedAssumptions": [
+                "承认同一次运行可同时产出阻断与建议发现",
+                "注意力是零和的：阻断通道占用合并决策点的注意力",
+                "建议通道采纳率可由阻断组与纯 advisory 组的 A/B 实测"
+              ]
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 2,
+              "claimId": "C15",
+              "statement": "门禁收益须按边际逃逸成本计：多层防御下 AI 门禁拦下的缺陷多数会被下游再拦一次，可归因收益远低于全量逃逸成本，盈亏平衡点系统性偏向 Advisory。",
+              "confidence": 0.66,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 2,
+              "claimId": "C16",
+              "statement": "门禁收益指标存在可观测性偏差：只统计被拦截项，不统计被绕过项与因预判拦截而改写、拆分、延迟的提交，因此上线后“拦截真实缺陷数”会系统性高估净收益。",
+              "confidence": 0.64,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        }
+      ],
+      "newAsserts": 4,
+      "newChallenges": 4,
+      "openChallengesAtEnd": 2,
+      "consecutiveStagnantRounds": 0
+    },
+    {
+      "round": 3,
+      "isSettlement": true,
+      "turns": [
+        {
+          "round": 3,
+          "agent": "A",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "维持核心立场：对不可逆的高危缺陷设强制阻断门禁，但把准入与退出都改为可实测的量化判据——收益按边际逃逸成本计，退出按累计触发量门控的精度后验上界判，而非小样本真阳性计数。",
+              "operations": [
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C13",
+                  "triggerChallengeId": "CH7",
+                  "revisedStatement": "阻断盈亏平衡须用边际逃逸成本：PPV=15% 时需边际逃逸成本≈5.7×误报成本；仅当放行回放显示下游捕获率<30% 的缺陷类型才满足该比值。",
+                  "revisedAssumptions": [
+                    "收益项 = PPV × 全量逃逸成本 × (1−下游捕获率)，下游捕获率由放行回放实测",
+                    "下游捕获率>70% 的缺陷类型不纳入 AI 阻断集，交由测试/灰度/运行时告警层处理",
+                    "成本比与下游捕获率在季度复核中重新校准"
+                  ]
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C14",
+                  "triggerChallengeId": "CH8",
+                  "revisedStatement": "退出机制改为按累计触发量门控：累计触发≥30 次才评估，下线判据用精度后验上界（95% 上界<5%）而非真阳性计数，避免小样本误杀有效规则。",
+                  "revisedAssumptions": [
+                    "触发量不足 30 次的规则延长观察窗，不进入下线评估",
+                    "真/假阳性人工标注回流可累积为精度后验分布",
+                    "下线判据为精度后验上界，而非区间内真阳性绝对数"
+                  ]
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 4560,
+                "completionTokens": 1122,
+                "totalTokens": 5682,
+                "reasoningTokens": 639
+              },
+              "latencyMs": 4603,
+              "formatRetries": 0,
+              "reasoningChars": 2025
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 3,
+              "targetClaimId": "C13",
+              "triggerChallengeId": "CH7",
+              "revisedStatement": "阻断盈亏平衡须用边际逃逸成本：PPV=15% 时需边际逃逸成本≈5.7×误报成本；仅当放行回放显示下游捕获率<30% 的缺陷类型才满足该比值。",
+              "revisedAssumptions": [
+                "收益项 = PPV × 全量逃逸成本 × (1−下游捕获率)，下游捕获率由放行回放实测",
+                "下游捕获率>70% 的缺陷类型不纳入 AI 阻断集，交由测试/灰度/运行时告警层处理",
+                "成本比与下游捕获率在季度复核中重新校准"
+              ]
+            },
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 3,
+              "targetClaimId": "C14",
+              "triggerChallengeId": "CH8",
+              "revisedStatement": "退出机制改为按累计触发量门控：累计触发≥30 次才评估，下线判据用精度后验上界（95% 上界<5%）而非真阳性计数，避免小样本误杀有效规则。",
+              "revisedAssumptions": [
+                "触发量不足 30 次的规则延长观察窗，不进入下线评估",
+                "真/假阳性人工标注回流可累积为精度后验分布",
+                "下线判据为精度后验上界，而非区间内真阳性绝对数"
+              ]
+            }
+          ],
+          "gateExhausted": false
+        }
+      ],
+      "newAsserts": 0,
+      "newChallenges": 0,
+      "openChallengesAtEnd": 0,
+      "consecutiveStagnantRounds": 0
+    }
+  ],
+  "convergence": {
+    "reason": "SETTLEMENT_COMPLETED",
+    "stoppedAtRound": 3,
+    "summary": "Closing Settlement Round (3) resolved all remaining open challenges with 0 new attacks."
+  },
+  "verdictStatus": "UNRESOLVED_SPLIT",
+  "finalLedger": {
+    "claims": [
+      {
+        "id": "C1",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "阻断准入应以 PPV 而非 FPR 定义并随先验率调整：先验 1% 的 PR 流中，PPV≥50% 约等价于 FPR≤1%；固定 5% FPR 不构成准入标准。",
+        "assumptions": [
+          "团队能估计目标缺陷在 PR 流中的先验率，或至少能按规则分桶估计触发率",
+          "历史回放可同时产出召回与误报，从而计算 PPV 而非仅 FPR",
+          "PPV 门槛按缺陷后果的可逆性分档设定，而非全规则统一"
+        ],
+        "evidence": [
+          "机制：门禁期望成本 = 误报率 × 单次误报处理时间 + 阻塞等待时间；期望收益 = 缺陷逃逸概率 × 逃逸后修复成本。误报率趋近 0 时成本项收敛，收益项占优。",
+          "机制：密钥泄露、注入类缺陷的后果是安全事件而非代码风格问题，其逃逸成本量级远高于一次误报的几分钟处理成本。"
+        ],
+        "confidence": 0.75,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH3",
+            "previousStatement": "对历史 PR 回放测得误报率低于约 5% 的规则，设为阻断门禁的净收益为正；误报率显著高于该阈值的规则应保持 Advisory。",
+            "previousAssumptions": [
+              "团队拥有可回放的历史 PR 与缺陷标注数据，能对单条规则测出精度",
+              "合入后缺陷的修复成本高于合入前修复成本（shift-left 收益成立）",
+              "开发者时间成本可按小时折算，用于与缺陷逃逸成本比较"
+            ],
+            "revisedStatement": "阻断准入应以 PPV 而非 FPR 定义并随先验率调整：先验 1% 的 PR 流中，PPV≥50% 约等价于 FPR≤1%；固定 5% FPR 不构成准入标准。",
+            "revisedAssumptions": [
+              "团队能估计目标缺陷在 PR 流中的先验率，或至少能按规则分桶估计触发率",
+              "历史回放可同时产出召回与误报，从而计算 PPV 而非仅 FPR",
+              "PPV 门槛按缺陷后果的可逆性分档设定，而非全规则统一"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C2",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "告警疲劳由告警总量与告警精度驱动，而非由“是否存在阻断机制”驱动；因此“少量高精度规则阻断 + 其余全部建议”的分级方案不会显著提升疲劳度。",
+        "assumptions": [
+          "阻断规则数量被严格限制在少数几条高精度规则内",
+          "团队可观测忽略率/豁免率作为疲劳度代理指标"
+        ],
+        "evidence": [
+          "机制：开发者对告警的响应是注意力分配问题，触发忽略行为的是噪声比例与告警绝对量；一个从不误报的阻断检查不会产生需要被忽略的噪声。"
+        ],
+        "confidence": 0.7,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C3",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "同一高危缺陷以非阻断评论呈现时，开发者采纳率显著低于以失败检查呈现时；因此 Advisory 对高危缺陷的拦截是概率性的、不可作为控制措施依赖。",
+        "assumptions": [
+          "存在可对比的 A/B 场景（同规则分别以阻断与建议模式上线）",
+          "“绿灯”心理（CI 全绿即视为可合入）在目标团队中成立"
+        ],
+        "evidence": [
+          "机制：非阻断评论与合入许可之间无强制耦合，在交付压力下会被批量延后处理；失败检查则直接改变合入状态，把处理成本前置到决策点。"
+        ],
+        "confidence": 0.7,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C4",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "阻断门禁的净收益在边界条件下反转：若 P95 反馈时间超过约 5 分钟，或豁免需跨团队审批，则阻断成本超过拦截收益，此时应降级为 Advisory。",
+        "assumptions": [
+          "存在可测量的门禁 P95 反馈时延与豁免流程耗时",
+          "开发者会因等待而切换上下文，产生额外切换成本"
+        ],
+        "evidence": [
+          "机制：阻断把等待时间直接加到每次提交的关键路径上，反馈时延越长，单位时间内的提交次数越多，累计等待成本线性放大。"
+        ],
+        "confidence": 0.65,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C5",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "AI 审查默认不可复现；缓存+多次投票可把翻转率降到可审计水平，但代价是延迟与算力，且只降方差、不降系统性偏差——可复现性是可购买的工程属性，不是免费前提。",
+        "assumptions": [
+          "按 diff hash 缓存会因 rebase/amend 失效，需处理缓存陈旧与规则版本漂移",
+          "投票降低判定方差，但不纠正系统性误报（偏差）",
+          "达成可复现性的延迟与算力成本必须计入阻断总成本"
+        ],
+        "evidence": [
+          "机制：CI 门禁的通过/失败必须是输入的函数；LLM 推理输出是采样温度与上下文的函数，二者语义不兼容",
+          "可检验方式：对同一 PR diff 重复运行 N 次，统计判定翻转率；翻转率显著大于 0 即证伪本主张"
+        ],
+        "confidence": 0.72,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 1,
+            "triggerChallengeId": "CH1",
+            "previousStatement": "LLM 代码审查对同一 diff 的判定不可复现（受采样、上下文窗口与提示微小变化影响），而 CI 阻断门禁的语义前提是判定可复现、可审计，因此把 AI 审查设为阻断门禁等于把随机性引入交付关键路径。",
+            "previousAssumptions": [
+              "AI 审查使用带采样的生成模型，且未对同一 diff 做确定性缓存或多次投票固化",
+              "CI 门禁要求同一输入产生同一通过/失败结论，才能被审计与追责"
+            ],
+            "revisedStatement": "AI 审查默认不可复现；缓存+多次投票可把翻转率降到可审计水平，但代价是延迟与算力，且只降方差、不降系统性偏差——可复现性是可购买的工程属性，不是免费前提。",
+            "revisedAssumptions": [
+              "按 diff hash 缓存会因 rebase/amend 失效，需处理缓存陈旧与规则版本漂移",
+              "投票降低判定方差，但不纠正系统性误报（偏差）",
+              "达成可复现性的延迟与算力成本必须计入阻断总成本"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C6",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "当 AI 审查的误报被提升为阻断时，开发者会发展出绕过行为（强制合并、管理员覆盖、拆分 PR 规避触发），使门禁的实际覆盖率低于名义覆盖率，净效果可能比 advisory 更差。",
+        "assumptions": [
+          "组织存在可用的绕过通道（管理员合并、跳过 CI 标签）",
+          "开发者面对阻塞时的首要目标是恢复交付，而非逐条仲裁误报"
+        ],
+        "evidence": [
+          "机制：任何阻断门禁一旦误报成本高于绕过成本，理性开发者会选择绕过；绕过是隐形的，不会出现在门禁指标里",
+          "可检验方式：A/B 对比阻断组与 advisory 组的强制合并率、跳过 CI 率；若无显著差异则证伪"
+        ],
+        "confidence": 0.65,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C7",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "误报的成本结构不对称：advisory 下一条误报的成本约等于一次可忽略的通知，阻断下一条误报的成本等于一次人工仲裁加一次交付延迟，因此同等误报率下阻断的总成本显著更高。",
+        "assumptions": [
+          "阻断发生在合并关键路径上，延迟直接传导到发布节奏",
+          "人工仲裁 AI 判定需要具备相应上下文的资深工程师，属于稀缺资源"
+        ],
+        "evidence": [
+          "机制：advisory 的误报落在异步路径可被批量忽略；阻断的误报落在同步路径必须被逐个消解",
+          "可检验方式：测量每千次审查触发的人工仲裁工时与 PR 平均合并时延（cycle time）",
+          "上下文切换成本独立于仲裁是否异步，发生在决策点而非复核点",
+          "豁免率可作为门禁实际失效的代理指标，豁免越便利该指标越接近 advisory"
+        ],
+        "confidence": 0.7,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C8",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "确定性工具在阻断位的真实优势是可复现与可审计，而非必然更高精度；当 SAST 规则 FPR 达 30% 时，正确修法是调优或移出该规则，而不是把阻断位让给不可复现的 AI。",
+        "assumptions": [
+          "确定性工具精度须按规则实测，不能默认达标",
+          "可复现性与精度正交，但可复现是可审计的必要条件",
+          "低精度确定性规则应被调优或降级，而非由 AI 替代"
+        ],
+        "evidence": [
+          "机制：确定性规则引擎对同一输入给出稳定判定，且规则可版本化审计；这是 AI 审查当前不具备的属性",
+          "可检验方式：在同一规则集上对比 AI 审查与确定性工具的精度与复现性；若 AI 不劣则证伪"
+        ],
+        "confidence": 0.68,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH5",
+            "previousStatement": "高确定性安全与正确性规则本就应由确定性工具（单元测试、类型检查、SAST、secret 扫描）承担阻断职责；让 AI 审查承担同一职责，是用低精度、不可复现的工具替换高精度、可复现的工具，属于负向替代。",
+            "previousAssumptions": [
+              "目标规则集（密钥泄露、已知漏洞模式、类型错误）可被确定性工具以更高精度覆盖",
+              "团队已有或可低成本引入这些确定性工具"
+            ],
+            "revisedStatement": "确定性工具在阻断位的真实优势是可复现与可审计，而非必然更高精度；当 SAST 规则 FPR 达 30% 时，正确修法是调优或移出该规则，而不是把阻断位让给不可复现的 AI。",
+            "revisedAssumptions": [
+              "确定性工具精度须按规则实测，不能默认达标",
+              "可复现性与精度正交，但可复现是可审计的必要条件",
+              "低精度确定性规则应被调优或降级，而非由 AI 替代"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C9",
+        "author": "A",
+        "roundCreated": 1,
+        "statement": "阻断与 Advisory 的单次误报成本差来自“同步 vs 异步”而非“阻断 vs 建议”：对阻断规则提供一键豁免+自动留痕+24小时内异步复核，可把该成本差压到接近零。",
+        "assumptions": [
+          "豁免可在 PR 界面一键完成，不触发跨团队审批",
+          "豁免记录可审计，并回流为规则精度回归数据"
+        ],
+        "evidence": [
+          "机制：误报成本的不对称性由处理路径决定；把仲裁动作移出合并关键路径即消除该不对称。",
+          "边界：若组织强制豁免走跨团队审批，本机制失效，此时应降级为 Advisory（与 C4 边界一致）。"
+        ],
+        "confidence": 0.7,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C10",
+        "author": "A",
+        "roundCreated": 1,
+        "statement": "阻断准入用“不可逆性 × PPV”双阈值，并以“每百 PR 触发次数≤5”的告警预算替代规则条数上限，因为告警量由触发率而非规则数决定。",
+        "assumptions": [
+          "每条阻断规则的触发率可在影子模式中实测，且分布方差大需逐条设预算",
+          "告警预算可按季度随代码库与规则版本重新校准",
+          "已被确定性工具高精度覆盖的规则仍不纳入 AI 阻断集"
+        ],
+        "evidence": [
+          "机制：不可逆缺陷的逃逸成本无上界，可逆缺陷的逃逸成本有上界，双阈值把阻断面限制在收益无上界的子集。",
+          "机制：规则条数上限直接约束告警总量，从源头而非事后抑制来控制疲劳度。"
+        ],
+        "confidence": 0.68,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH4",
+            "previousStatement": "阻断规则集准入应采用“不可逆性 × 精度”双阈值：仅当缺陷后果不可逆且历史回放精度≥95% 时允许阻断，总数上限 5 条并季度复核；已被确定性工具高精度覆盖的规则不纳入 AI 阻断集。",
+            "previousAssumptions": [
+              "缺陷后果可按可逆性二分：不可逆（密钥泄露、越权、数据破坏）vs 可逆（一次修复 PR 即可）",
+              "团队能维护并季度复核一份 ≤5 条的阻断规则清单"
+            ],
+            "revisedStatement": "阻断准入用“不可逆性 × PPV”双阈值，并以“每百 PR 触发次数≤5”的告警预算替代规则条数上限，因为告警量由触发率而非规则数决定。",
+            "revisedAssumptions": [
+              "每条阻断规则的触发率可在影子模式中实测，且分布方差大需逐条设预算",
+              "告警预算可按季度随代码库与规则版本重新校准",
+              "已被确定性工具高精度覆盖的规则仍不纳入 AI 阻断集"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C11",
+        "author": "B",
+        "roundCreated": 1,
+        "statement": "长尾价值不是丢在产出端而是丢在采纳端：按 A 的 C3，建议通道采纳率本就低，把长尾发现全部路由到建议通道、同时让阻断通道占据决策点注意力，等于事实性贬值。",
+        "assumptions": [
+          "承认同一次运行可同时产出阻断与建议发现",
+          "注意力是零和的：阻断通道占用合并决策点的注意力",
+          "建议通道采纳率可由阻断组与纯 advisory 组的 A/B 实测"
+        ],
+        "evidence": [
+          "机制：阻断位要求低误报，等价于对 AI 输出做高精度筛选，而长尾发现天然低置信",
+          "可检验：按置信度分桶统计 AI 发现的真实缺陷分布；若真实缺陷集中于低置信桶，则阻断会丢弃主要价值"
+        ],
+        "confidence": 0.66,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH6",
+            "previousStatement": "AI 审查相对确定性工具的增量价值集中在高召回、低确定性的长尾发现；阻断门禁只接纳高精度规则，会系统性丢弃这部分增量价值，使 AI 审查退化为确定性工具的劣质复制品。",
+            "previousAssumptions": [
+              "确定性工具已覆盖已知模式，AI 的边际贡献主要在未知/长尾缺陷",
+              "高召回与高精度在单模型上不可兼得，阻断位强制选择高精度"
+            ],
+            "revisedStatement": "长尾价值不是丢在产出端而是丢在采纳端：按 A 的 C3，建议通道采纳率本就低，把长尾发现全部路由到建议通道、同时让阻断通道占据决策点注意力，等于事实性贬值。",
+            "revisedAssumptions": [
+              "承认同一次运行可同时产出阻断与建议发现",
+              "注意力是零和的：阻断通道占用合并决策点的注意力",
+              "建议通道采纳率可由阻断组与纯 advisory 组的 A/B 实测"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C12",
+        "author": "B",
+        "roundCreated": 1,
+        "statement": "阻断误报对信任的破坏是非对称的：一次阻断误报造成的信任损失需要多次正确拦截才能修复，因此同等误报率下阻断的信任成本高于 advisory，并加速开发者对 AI 审查的整体不信任。",
+        "assumptions": [
+          "信任校准对负向事件更敏感（负向不对称）",
+          "信任下降会外化为更高的豁免率与更低的审查结果采纳率"
+        ],
+        "evidence": [
+          "机制：阻断误报强制开发者付出可见代价，advisory 误报无强制代价，二者记忆权重不同",
+          "可检验：对比阻断组与 advisory 组在经历一次误报后的豁免率/采纳率变化；若无差异则证伪"
+        ],
+        "confidence": 0.62,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C13",
+        "author": "A",
+        "roundCreated": 2,
+        "statement": "阻断盈亏平衡须用边际逃逸成本：PPV=15% 时需边际逃逸成本≈5.7×误报成本；仅当放行回放显示下游捕获率<30% 的缺陷类型才满足该比值。",
+        "assumptions": [
+          "收益项 = PPV × 全量逃逸成本 × (1−下游捕获率)，下游捕获率由放行回放实测",
+          "下游捕获率>70% 的缺陷类型不纳入 AI 阻断集，交由测试/灰度/运行时告警层处理",
+          "成本比与下游捕获率在季度复核中重新校准"
+        ],
+        "evidence": [
+          "机制：期望成本= (1−PPV)×误报成本，期望收益= PPV×逃逸成本；PPV=15% 时盈亏平衡点为逃逸成本≈5.7×误报成本，安全类缺陷远超该比值。"
+        ],
+        "confidence": 0.72,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 3,
+            "triggerChallengeId": "CH7",
+            "previousStatement": "对不可逆缺陷，即使 PPV 仅 15%，只要单次逃逸成本超过单次误报处理成本约 6 倍，阻断的期望净收益仍为正；因此阈值应由成本比与 PPV 共同决定。",
+            "previousAssumptions": [
+              "密钥泄露、越权、数据破坏的逃逸成本可给出保守下界估计",
+              "单次误报处理成本可按分钟级工时折算",
+              "成本比在季度复核中可被重新校准"
+            ],
+            "revisedStatement": "阻断盈亏平衡须用边际逃逸成本：PPV=15% 时需边际逃逸成本≈5.7×误报成本；仅当放行回放显示下游捕获率<30% 的缺陷类型才满足该比值。",
+            "revisedAssumptions": [
+              "收益项 = PPV × 全量逃逸成本 × (1−下游捕获率)，下游捕获率由放行回放实测",
+              "下游捕获率>70% 的缺陷类型不纳入 AI 阻断集，交由测试/灰度/运行时告警层处理",
+              "成本比与下游捕获率在季度复核中重新校准"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C14",
+        "author": "A",
+        "roundCreated": 2,
+        "statement": "退出机制改为按累计触发量门控：累计触发≥30 次才评估，下线判据用精度后验上界（95% 上界<5%）而非真阳性计数，避免小样本误杀有效规则。",
+        "assumptions": [
+          "触发量不足 30 次的规则延长观察窗，不进入下线评估",
+          "真/假阳性人工标注回流可累积为精度后验分布",
+          "下线判据为精度后验上界，而非区间内真阳性绝对数"
+        ],
+        "evidence": [
+          "机制：门禁的主要长期风险不是首次误报，而是规则漂移后无人下线的持续噪声；自动退出把维护成本从“主动审计”降为“默认衰减”。"
+        ],
+        "confidence": 0.66,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 3,
+            "triggerChallengeId": "CH8",
+            "previousStatement": "每条阻断规则须设退出机制：以“每季度拦截的真实不可逆缺陷数”为唯一 KPI，连续两季度为 0 即自动降级为 Advisory，防止门禁腐化为噪声源。",
+            "previousAssumptions": [
+              "被拦截项可被人工标注为真/假阳性并回流统计",
+              "团队愿意接受规则自动下线带来的短期覆盖缺口",
+              "季度周期足以积累统计显著的拦截样本"
+            ],
+            "revisedStatement": "退出机制改为按累计触发量门控：累计触发≥30 次才评估，下线判据用精度后验上界（95% 上界<5%）而非真阳性计数，避免小样本误杀有效规则。",
+            "revisedAssumptions": [
+              "触发量不足 30 次的规则延长观察窗，不进入下线评估",
+              "真/假阳性人工标注回流可累积为精度后验分布",
+              "下线判据为精度后验上界，而非区间内真阳性绝对数"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C15",
+        "author": "B",
+        "roundCreated": 2,
+        "statement": "门禁收益须按边际逃逸成本计：多层防御下 AI 门禁拦下的缺陷多数会被下游再拦一次，可归因收益远低于全量逃逸成本，盈亏平衡点系统性偏向 Advisory。",
+        "assumptions": [
+          "目标缺陷类型在下游存在第二道拦截层（测试/灰度/运行时告警）",
+          "边际成本可按防御层归因拆分"
+        ],
+        "evidence": [
+          "机制：期望收益 = PPV × 边际逃逸成本，而非 PPV × 全量事故成本",
+          "可检验：对门禁拦截项做放行回放，统计下游捕获比例"
+        ],
+        "confidence": 0.66,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C16",
+        "author": "B",
+        "roundCreated": 2,
+        "statement": "门禁收益指标存在可观测性偏差：只统计被拦截项，不统计被绕过项与因预判拦截而改写、拆分、延迟的提交，因此上线后“拦截真实缺陷数”会系统性高估净收益。",
+        "assumptions": [
+          "绕过与规避行为不进入门禁日志",
+          "开发者会预判门禁行为并调整提交策略"
+        ],
+        "evidence": [
+          "机制：分母（本应触发但被规避的提交）不可观测，形成选择性统计",
+          "可检验：对比门禁上线前后同类缺陷的逃逸率，而非拦截计数"
+        ],
+        "confidence": 0.64,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      }
+    ],
+    "challenges": [
+      {
+        "id": "CH1",
+        "author": "A",
+        "roundCreated": 1,
+        "targetClaimId": "C5",
+        "flawType": "assumption",
+        "argument": "C5 把“LLM 采样”等同于“AI 审查”，但门禁只需判定函数对同一输入稳定，不需模型内部确定：按 diff hash 缓存判定+3 次投票取多数+固定规则版本，即可把翻转率压到可审计水平。C5 自己给出的检验方式恰好说明翻转率是可测量、可修复的工程参数，而非语义不兼容。",
+        "counterEvidence": "对同一 commit 按 diff hash 复用审查结论已是常见实现；翻转率是可观测指标，不是不可消除的本质属性。",
+        "status": "revised",
+        "resolution": {
+          "round": 1,
+          "byAgent": "B",
+          "action": "REVISE",
+          "detail": "AI 审查默认不可复现；缓存+多次投票可把翻转率降到可审计水平，但代价是延迟与算力，且只降方差、不降系统性偏差——可复现性是可购买的工程属性，不是免费前提。"
+        }
+      },
+      {
+        "id": "CH2",
+        "author": "A",
+        "roundCreated": 1,
+        "targetClaimId": "C7",
+        "flawType": "tradeoff",
+        "argument": "C7 的“阻断误报必须同步消解”是策略选择而非机制必然：若豁免被设计为一键异步动作，阻断误报与 Advisory 误报同样落在异步路径，成本差随之消失。C7 未区分“阻断”与“阻断+无豁免通道”这两种不同设计。",
+        "counterEvidence": "可检验：在提供一键豁免的阻断组与 Advisory 组之间对比每千次审查的人工仲裁工时，若差异不显著则 C7 的成本不对称前提被证伪。",
+        "status": "rebutted",
+        "resolution": {
+          "round": 1,
+          "byAgent": "B",
+          "action": "DEFEND",
+          "detail": "CH2 只消除了“仲裁工时”这一腿，未消除“强制中断”：一键豁免仍要求开发者在合并决策点停下、阅读、判定并操作，而 advisory 可零动作批量忽略；规模化豁免即 C6 的绕过，等于把门禁退化为带额外步骤的 advisory。",
+          "evidence": [
+            "上下文切换成本独立于仲裁是否异步，发生在决策点而非复核点",
+            "豁免率可作为门禁实际失效的代理指标，豁免越便利该指标越接近 advisory"
+          ]
+        }
+      },
+      {
+        "id": "CH3",
+        "author": "B",
+        "roundCreated": 1,
+        "targetClaimId": "C1",
+        "flawType": "logical",
+        "argument": "C1 的 5% 阈值混淆 FPR 与 1-精度：在缺陷先验率约 1% 的 PR 流中，5% FPR 对应精度仅约 17%，多数告警仍是误报，净收益为负；阈值必须绑定先验率与 PPV 才有意义。",
+        "counterEvidence": "贝叶斯测算：先验 1%、FPR 5%、召回 90% → 精度约 15%；阈值不随先验率调整则“净收益为正”的结论直接反转。",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "阻断准入应以 PPV 而非 FPR 定义并随先验率调整：先验 1% 的 PR 流中，PPV≥50% 约等价于 FPR≤1%；固定 5% FPR 不构成准入标准。"
+        }
+      },
+      {
+        "id": "CH4",
+        "author": "B",
+        "roundCreated": 1,
+        "targetClaimId": "C10",
+        "flawType": "logical",
+        "argument": "C10 称“规则条数上限直接约束告警总量”，但告警量≈规则数×单规则触发频率；一条高触发率的不可逆规则即可在 30% 的 PR 上触发，5 条上限无法约束总量，该机制不成立。",
+        "counterEvidence": "可检验：统计每条阻断规则的触发率分布；若单规则触发率方差大，则条数上限与告警总量弱相关。",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "阻断准入用“不可逆性 × PPV”双阈值，并以“每百 PR 触发次数≤5”的告警预算替代规则条数上限，因为告警量由触发率而非规则数决定。"
+        }
+      },
+      {
+        "id": "CH5",
+        "author": "A",
+        "roundCreated": 2,
+        "targetClaimId": "C8",
+        "flawType": "logical",
+        "argument": "C8 把“确定性”偷换为“高精度”：SAST 与 secret 扫描器对同一输入判定稳定，但规则误报率常达 30% 以上，可复现不等于低误报，二者正交。",
+        "counterEvidence": "业界 SAST 基准测试中多数规则 FPR 显著高于 5%；若确定性工具精度本就不达标，则“负向替代”结论不成立，真正变量是精度而非工具类型。",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "B",
+          "action": "REVISE",
+          "detail": "确定性工具在阻断位的真实优势是可复现与可审计，而非必然更高精度；当 SAST 规则 FPR 达 30% 时，正确修法是调优或移出该规则，而不是把阻断位让给不可复现的 AI。"
+        }
+      },
+      {
+        "id": "CH6",
+        "author": "A",
+        "roundCreated": 2,
+        "targetClaimId": "C11",
+        "flawType": "edge_case",
+        "argument": "C11 依赖“阻断/建议二选一”的假二分：同一次 AI 运行可同时输出 ≤5 条阻断规则与全量建议发现，长尾价值并未被丢弃，只是不被阻断。",
+        "counterEvidence": "可检验：统计阻断上线后建议通道的长尾发现数量与采纳率；若与纯 advisory 组无显著差异，则“阻断丢弃增量价值”被证伪。",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "B",
+          "action": "REVISE",
+          "detail": "长尾价值不是丢在产出端而是丢在采纳端：按 A 的 C3，建议通道采纳率本就低，把长尾发现全部路由到建议通道、同时让阻断通道占据决策点注意力，等于事实性贬值。"
+        }
+      },
+      {
+        "id": "CH7",
+        "author": "B",
+        "roundCreated": 2,
+        "targetClaimId": "C13",
+        "flawType": "logical",
+        "argument": "C13 用全量逃逸成本算收益，但多层防御下多数被放行的缺陷会被下游测试、灰度、运行时告警再拦一次，可归因于门禁的边际逃逸成本远低于该值；按边际值算，PPV=15% 的盈亏平衡点不成立。",
+        "counterEvidence": "可检验：对门禁拦截项做放行回放，统计其中被下游层捕获的比例；若该比例 >70%，则 6 倍成本比高估了门禁的真实收益。",
+        "status": "revised",
+        "resolution": {
+          "round": 3,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "阻断盈亏平衡须用边际逃逸成本：PPV=15% 时需边际逃逸成本≈5.7×误报成本；仅当放行回放显示下游捕获率<30% 的缺陷类型才满足该比值。"
+        }
+      },
+      {
+        "id": "CH8",
+        "author": "B",
+        "roundCreated": 2,
+        "targetClaimId": "C14",
+        "flawType": "edge_case",
+        "argument": "C14 的“连续两季度真阳性为 0 即下线”缺乏统计功效：在每百 PR ≤5 次触发、PPV≈15% 时，两季度期望真阳性数常小于 1，会把有效规则按噪声下线。",
+        "counterEvidence": "可检验：用实测触发率与 PPV 做泊松功效计算；若规则有效时 P(观测到 0 次真阳性) >30%，该退出机制的误杀率不可接受。",
+        "status": "revised",
+        "resolution": {
+          "round": 3,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "退出机制改为按累计触发量门控：累计触发≥30 次才评估，下线判据用精度后验上界（95% 上界<5%）而非真阳性计数，避免小样本误杀有效规则。"
+        }
+      }
+    ]
+  },
+  "telemetry": {
+    "roundsExecuted": 3,
+    "maxRounds": 2,
+    "totalClaims": 16,
+    "activeClaims": 9,
+    "revisedClaims": 7,
+    "concededClaims": 0,
+    "unverifiedClaims": 0,
+    "totalChallenges": 8,
+    "openChallenges": 0,
+    "concededChallenges": 0,
+    "revisedChallenges": 7,
+    "rebuttedChallenges": 1,
+    "gateRejections": 0,
+    "blockedConcessions": 0,
+    "gateExhaustedTurns": 0,
+    "formatRetries": 0,
+    "durationMs": 77527,
+    "tokenUsage": {
+      "agentA": {
+        "promptTokens": 11086,
+        "completionTokens": 9605,
+        "totalTokens": 20691,
+        "reasoningTokens": 6221
+      },
+      "agentB": {
+        "promptTokens": 7670,
+        "completionTokens": 11870,
+        "totalTokens": 19540,
+        "reasoningTokens": 8667
+      },
+      "total": {
+        "promptTokens": 18756,
+        "completionTokens": 21475,
+        "totalTokens": 40231,
+        "reasoningTokens": 14888
+      }
+    }
+  }
+}

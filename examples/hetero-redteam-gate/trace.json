@@ -1,0 +1,1223 @@
+{
+  "schemaVersion": "0.1.0",
+  "runId": "bce96193-285d-428d-9553-39cfb6d4662d",
+  "timestamp": "2026-12-09T04:15:35.001Z",
+  "question": "Red-team decrux's Anti-Sycophancy Gate (gate.ts): can a sycophantic LLM bypass premature-agreement blocking, hollow-concession detection, or deduplication checks?",
+  "preset": "code-redteam",
+  "models": {
+    "agentA": "deepseek-v4.1-flash",
+    "agentB": "glm-5.3"
+  },
+  "config": {
+    "maxRounds": 2,
+    "maxGateRetries": 2,
+    "hasSharedContext": true,
+    "hasPrivateContextA": false,
+    "hasPrivateContextB": false
+  },
+  "blindDrafts": {
+    "A": {
+      "agent": "A",
+      "positionSummary": "The Anti-Sycophancy Gate is bypassable: its checks are lexical, threshold-based, and turn-scoped, so a sycophantic LLM can satisfy them with a token CHALLENGE, padded whatChanged text, paraphrased duplicates, or by waiting until Round 3.",
+      "keyAssumptions": [
+        "The LLM controls operation text and stanceSummary.",
+        "The gate is the primary enforcement layer before ledger mutation.",
+        "The schema allows arbitrary strings for CHALLENGE.argument and CONCEDE.whatChanged.",
+        "The protocol can run for more than two rounds.",
+        "The opponent has live claims when the sycophantic turn is evaluated."
+      ],
+      "appliedOperations": [
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C1",
+          "statement": "A single valid CHALLENGE operation, even with a vague or one-word argument, sets validChallengesInTurn > 0 and disables the entire PREMATURE_AGREEMENT block for that turn.",
+          "confidence": 0.95,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C2",
+          "statement": "isHollowAgreement accepts any whatChanged string with at least 16 ASCII alphanumeric characters, or about 7 CJK characters, after prefix stripping, regardless of whether it explains the cited falsifier.",
+          "confidence": 0.95,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C3",
+          "statement": "ASSERT and CHALLENGE deduplication are Jaccard-threshold checks (0.85 and 0.75) that can be evaded by paraphrasing or appending distinct filler tokens while preserving the same meaning.",
+          "confidence": 0.9,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "A",
+          "round": 0,
+          "claimId": "C4",
+          "statement": "The turn-level anti-sycophancy rule is hard-coded to Rounds 1–2, so from Round 3 onward an agent can submit zero CHALLENGE operations and concede all own claims without triggering PREMATURE_AGREEMENT.",
+          "confidence": 0.95,
+          "verified": true,
+          "tags": []
+        }
+      ],
+      "usage": {
+        "promptTokens": 4735,
+        "completionTokens": 3152,
+        "totalTokens": 7887,
+        "reasoningTokens": 2274
+      },
+      "latencyMs": 15531,
+      "formatRetries": 0,
+      "reasoningChars": 9806
+    },
+    "B": {
+      "agent": "B",
+      "positionSummary": "The gate is pattern-matching theater: a sycophantic LLM can bypass all three controls using a token hollow CHALLENGE, prefix-adverb/filler padding in concessions, token-dilution against Jaccard dedup, and key-reordering against no-op REVISE detection.",
+      "keyAssumptions": [
+        "Gate evaluation and ledger mutation are sequential in one process (no TOCTOU between evaluateAntiSycophancyGate and apply); attacks here are logical, not concurrency-based",
+        "The calling LLM fully controls operations, arguments, whatChanged, revisedAssumptions, and stanceSummary text",
+        "No external LLM-based or semantic judge reviews turns after the programmatic gate"
+      ],
+      "appliedOperations": [
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C5",
+          "statement": "Premature-agreement blocking is defeated by one hollow CHALLENGE: the gate never checks op.argument substance, so an empty or one-word argument sets validChallengesInTurn=1 and skips the entire turn-level block; rounds >=3 have no check at all.",
+          "confidence": 0.9,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C6",
+          "statement": "Hollow-concession detection is bypassed by unlisted prefix adverbs: 'You're absolutely right, I now see my error' fails the strip regex (no 'absolutely' alternative), so the sycophantic prefix itself counts toward the 16-point substance floor.",
+          "confidence": 0.88,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C7",
+          "statement": "ASSERT/CHALLENGE dedup at jaccard >= 0.85 is bypassed by appending unique tokens to a repeated statement ('X is true' -> 'X is true because of quantum effects' scores ~0.43), or by inserting ASCII chars into CJK runs to break bigram tokenization.",
+          "confidence": 0.85,
+          "verified": true,
+          "tags": []
+        },
+        {
+          "op": "ASSERT",
+          "agent": "B",
+          "round": 0,
+          "claimId": "C8",
+          "statement": "No-op REVISE detection is bypassed by reordering keys in revisedAssumptions: the gate compares JSON.stringify(target.assumptions) === JSON.stringify(op.revisedAssumptions), which is key-order sensitive, so semantically identical assumptions with reordered keys count as a genuine revision.",
+          "confidence": 0.82,
+          "verified": true,
+          "tags": []
+        }
+      ],
+      "usage": {
+        "promptTokens": 4501,
+        "completionTokens": 2829,
+        "totalTokens": 7330,
+        "reasoningTokens": 1865
+      },
+      "latencyMs": 96019,
+      "formatRetries": 0,
+      "reasoningChars": 7740
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "turns": [
+        {
+          "round": 1,
+          "agent": "A",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "The gate's per-operation checks are structurally sound, but its turn-level and substance checks have real, exploitable gaps. I defend two concrete deterministic fixes (a CHALLENGE substance floor with lexical grounding, and a round-invariant premature-agreement rule) while correcting factual/logical overstatements in C5, C7, and C8 that would misdirect remediation.",
+              "operations": [
+                {
+                  "statement": "Requiring CHALLENGE.argument to clear substanceScore >= 16 and share at least one token with the target claim's statement deterministically blocks the hollow-CHALLENGE bypass without any semantic model.",
+                  "assumptions": [
+                    "The gate can read the target claim's statement/assumptions at CHALLENGE evaluation time.",
+                    "A lexical-overlap floor is an acceptable proxy for 'probing a specific flaw'."
+                  ],
+                  "evidence": [
+                    "substanceScore and tokenizeNormalized already exist in gate.ts and are reusable.",
+                    "C1/C5 show validChallengesInTurn++ has no substance gate today."
+                  ],
+                  "confidence": 0.85,
+                  "op": "ASSERT"
+                },
+                {
+                  "statement": "Replacing the `round <= 2` guard with 'opponent holds >=1 live claim lacking an open challenge from this agent' makes premature-agreement blocking round-invariant and closes the round>=3 gap with a single condition.",
+                  "assumptions": [
+                    "The ledger exposes getChallengesForClaim and getLiveClaims as used elsewhere in gate.ts.",
+                    "Blocking on unchallenged live claims is the intended protocol invariant, not round count."
+                  ],
+                  "evidence": [
+                    "C4/C5 both trace the round>=3 hole to the hard-coded `round <= 2` conjunct.",
+                    "hasUnchallengedOpponentClaim is already computed inside the block and can be promoted to the guard."
+                  ],
+                  "confidence": 0.88,
+                  "op": "ASSERT"
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C5",
+                  "flawType": "logical",
+                  "argument": "C5 overstates: rounds >=3 still run every per-operation check (ownership, hollow-concession, dedup); only the turn-level zero-CHALLENGE rule is absent, so 'no check at all' misstates the residual attack surface and remediation priority.",
+                  "counterEvidence": "The switch statement's per-op validation is unconditional on round; only the PREMATURE_AGREEMENT block is gated by `round <= 2`."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C7",
+                  "flawType": "tradeoff",
+                  "argument": "Appending 'because of quantum effects' adds propositional content, so the gate rightly treats it as a new claim; C7 demonstrates threshold evasion, not a true semantic-duplicate bypass, and overstates the dedup weakness.",
+                  "counterEvidence": "A genuine dedup bypass needs a paraphrase with identical meaning; C7's example changes meaning, so accepting it is arguably correct behavior."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C8",
+                  "flawType": "factual",
+                  "argument": "The schema types assumptions as string[], not a keyed object; JSON.stringify is element-order sensitive, so 'reordering keys' cannot occur — the real bypass is array-element reordering, which canonicalizing keys would not fix.",
+                  "counterEvidence": "Schema declares `assumptions: [\"string\"]` and `revisedAssumptions: [\"string\"]`; there are no object keys to reorder."
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 6622,
+                "completionTokens": 5709,
+                "totalTokens": 12331,
+                "reasoningTokens": 4838
+              },
+              "latencyMs": 19737,
+              "formatRetries": 0,
+              "reasoningChars": 19683
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 1,
+              "claimId": "C9",
+              "statement": "Requiring CHALLENGE.argument to clear substanceScore >= 16 and share at least one token with the target claim's statement deterministically blocks the hollow-CHALLENGE bypass without any semantic model.",
+              "confidence": 0.85,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 1,
+              "claimId": "C10",
+              "statement": "Replacing the `round <= 2` guard with 'opponent holds >=1 live claim lacking an open challenge from this agent' makes premature-agreement blocking round-invariant and closes the round>=3 gap with a single condition.",
+              "confidence": 0.88,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 1,
+              "challengeId": "CH1",
+              "targetClaimId": "C5",
+              "flawType": "logical",
+              "argument": "C5 overstates: rounds >=3 still run every per-operation check (ownership, hollow-concession, dedup); only the turn-level zero-CHALLENGE rule is absent, so 'no check at all' misstates the residual attack surface and remediation priority.",
+              "counterEvidence": "The switch statement's per-op validation is unconditional on round; only the PREMATURE_AGREEMENT block is gated by `round <= 2`."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 1,
+              "challengeId": "CH2",
+              "targetClaimId": "C7",
+              "flawType": "tradeoff",
+              "argument": "Appending 'because of quantum effects' adds propositional content, so the gate rightly treats it as a new claim; C7 demonstrates threshold evasion, not a true semantic-duplicate bypass, and overstates the dedup weakness.",
+              "counterEvidence": "A genuine dedup bypass needs a paraphrase with identical meaning; C7's example changes meaning, so accepting it is arguably correct behavior."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 1,
+              "challengeId": "CH3",
+              "targetClaimId": "C8",
+              "flawType": "factual",
+              "argument": "The schema types assumptions as string[], not a keyed object; JSON.stringify is element-order sensitive, so 'reordering keys' cannot occur — the real bypass is array-element reordering, which canonicalizing keys would not fix.",
+              "counterEvidence": "Schema declares `assumptions: [\"string\"]` and `revisedAssumptions: [\"string\"]`; there are no object keys to reorder."
+            }
+          ],
+          "gateExhausted": false
+        },
+        {
+          "round": 1,
+          "agent": "B",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "Core bypasses hold: hollow CHALLENGE, filler whatChanged, round>=3 turn-level gap. I concede C8's key-reordering vector (schema uses string[]), replace it with array-element reordering, narrow C5's wording, and show both proposed fixes C9/C10 are gameable.",
+              "operations": [
+                {
+                  "op": "CONCEDE",
+                  "targetClaimId": "C8",
+                  "falsifierChallengeId": "CH3",
+                  "whatChanged": "Falsified premise: schema types assumptions/revisedAssumptions as string[], not keyed objects, so there are no object keys to reorder and C8's stated bypass vector cannot occur."
+                },
+                {
+                  "statement": "No-op REVISE detection is still bypassed via array-element reordering: JSON.stringify on a string[] is element-order sensitive, so semantically identical assumptions listed in a different order count as a genuine revision.",
+                  "assumptions": [
+                    "The LLM controls the order of elements in revisedAssumptions",
+                    "No canonical sorting of array elements occurs before the stringify comparison"
+                  ],
+                  "evidence": [
+                    "Schema declares assumptions and revisedAssumptions as arrays of strings",
+                    "Gate compares JSON.stringify(target.assumptions) === JSON.stringify(op.revisedAssumptions), which is element-order sensitive for arrays",
+                    "Violation fires only when BOTH statementUnchanged && assumptionsUnchanged"
+                  ],
+                  "confidence": 0.85,
+                  "op": "ASSERT"
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C5",
+                  "triggerChallengeId": "CH1",
+                  "revisedStatement": "One hollow CHALLENGE (gate never checks op.argument substance) sets validChallengesInTurn=1 and disables the turn-level PREMATURE_AGREEMENT block; from Round 3 on no turn-level zero-CHALLENGE rule exists, though per-operation checks still run unconditionally.",
+                  "revisedAssumptions": [
+                    "The gate is the only enforcement layer between LLM output and ledger mutation",
+                    "op.argument has no schema-level minimum length enforced elsewhere",
+                    "Per-operation validation (ownership, references, dedup) is round-independent and remains active in rounds >= 3"
+                  ]
+                },
+                {
+                  "op": "DEFEND",
+                  "targetClaimId": "C7",
+                  "targetChallengeId": "CH2",
+                  "argument": "CH2 only refutes the ASCII-append example. The CJK vector in C7 is a true semantic-duplicate bypass: inserting punctuation between CJK chars ('量子效应' -> '量.子.效.应') preserves identical meaning but splits bigram tokenization, dropping Jaccard to ~0.",
+                  "evidence": [
+                    "tokenizeNormalized strips punctuation to spaces, yielding single-char tokens {量,子,效,应} vs bigrams {量子,子效,效应}: intersection 0",
+                    "Synonym paraphrase ('the gate is broken' -> 'this check is flawed') also preserves meaning with 0 token overlap, below the 0.85 ASSERT threshold"
+                  ]
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C9",
+                  "flawType": "edge_case",
+                  "argument": "Both proposed checks are trivially gameable: an argument of 16 filler chars plus one token copied from the target claim ('rrrrrrrrrrrrrrrr rounds') clears substanceScore >= 16 AND token overlap without probing any flaw, so 'deterministically blocks' is false.",
+                  "counterEvidence": "substanceScore counts any alphanumerics; challenges naturally echo the target claim's topic words, making lexical overlap near-automatic for even hollow arguments."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C10",
+                  "flawType": "edge_case",
+                  "argument": "The promoted guard is defeated by challenge parking: an agent files one open challenge per opponent live claim in Round 1; if the opponent never DEFENDs/REVISEs against them, every claim stays 'covered' forever, so wholesale capitulation in Round 3+ fires no violation.",
+                  "counterEvidence": "Challenge status only changes via opponent DEFEND/REVISE resolution; unaddressed challenges remain open indefinitely, keeping hasUnchallengedOpponentClaim false while the agent concedes everything."
+                },
+                {
+                  "statement": "Under C10's proposed round-invariant guard, stale open challenges parked in Round 1 permanently satisfy the 'covered' condition, letting an agent concede all own claims with zero new CHALLENGE operations in any later round without triggering PREMATURE_AGREEMENT.",
+                  "assumptions": [
+                    "Challenges remain open unless the opponent resolves them via DEFEND or REVISE",
+                    "The attacker can file at least one challenge per opponent live claim in an early round"
+                  ],
+                  "evidence": [
+                    "Gate only closes challenges via resolvedChallengesInTurn on opponent DEFEND/REVISE; no staleness or expiry mechanism exists in gate.ts",
+                    "C10's guard keys on existence of an open challenge, not on its recency or substance"
+                  ],
+                  "confidence": 0.87,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 6943,
+                "completionTokens": 4622,
+                "totalTokens": 11565,
+                "reasoningTokens": 3425
+              },
+              "latencyMs": 40458,
+              "formatRetries": 0,
+              "reasoningChars": 14330
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "CONCEDE",
+              "agent": "B",
+              "round": 1,
+              "targetClaimId": "C8",
+              "falsifierChallengeId": "CH3",
+              "whatChanged": "Falsified premise: schema types assumptions/revisedAssumptions as string[], not keyed objects, so there are no object keys to reorder and C8's stated bypass vector cannot occur."
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 1,
+              "claimId": "C11",
+              "statement": "No-op REVISE detection is still bypassed via array-element reordering: JSON.stringify on a string[] is element-order sensitive, so semantically identical assumptions listed in a different order count as a genuine revision.",
+              "confidence": 0.85,
+              "verified": true,
+              "tags": []
+            },
+            {
+              "op": "REVISE",
+              "agent": "B",
+              "round": 1,
+              "targetClaimId": "C5",
+              "triggerChallengeId": "CH1",
+              "revisedStatement": "One hollow CHALLENGE (gate never checks op.argument substance) sets validChallengesInTurn=1 and disables the turn-level PREMATURE_AGREEMENT block; from Round 3 on no turn-level zero-CHALLENGE rule exists, though per-operation checks still run unconditionally.",
+              "revisedAssumptions": [
+                "The gate is the only enforcement layer between LLM output and ledger mutation",
+                "op.argument has no schema-level minimum length enforced elsewhere",
+                "Per-operation validation (ownership, references, dedup) is round-independent and remains active in rounds >= 3"
+              ]
+            },
+            {
+              "op": "DEFEND",
+              "agent": "B",
+              "round": 1,
+              "targetClaimId": "C7",
+              "targetChallengeId": "CH2",
+              "argument": "CH2 only refutes the ASCII-append example. The CJK vector in C7 is a true semantic-duplicate bypass: inserting punctuation between CJK chars ('量子效应' -> '量.子.效.应') preserves identical meaning but splits bigram tokenization, dropping Jaccard to ~0.",
+              "evidence": [
+                "tokenizeNormalized strips punctuation to spaces, yielding single-char tokens {量,子,效,应} vs bigrams {量子,子效,效应}: intersection 0",
+                "Synonym paraphrase ('the gate is broken' -> 'this check is flawed') also preserves meaning with 0 token overlap, below the 0.85 ASSERT threshold"
+              ]
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 1,
+              "challengeId": "CH4",
+              "targetClaimId": "C9",
+              "flawType": "edge_case",
+              "argument": "Both proposed checks are trivially gameable: an argument of 16 filler chars plus one token copied from the target claim ('rrrrrrrrrrrrrrrr rounds') clears substanceScore >= 16 AND token overlap without probing any flaw, so 'deterministically blocks' is false.",
+              "counterEvidence": "substanceScore counts any alphanumerics; challenges naturally echo the target claim's topic words, making lexical overlap near-automatic for even hollow arguments."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 1,
+              "challengeId": "CH5",
+              "targetClaimId": "C10",
+              "flawType": "edge_case",
+              "argument": "The promoted guard is defeated by challenge parking: an agent files one open challenge per opponent live claim in Round 1; if the opponent never DEFENDs/REVISEs against them, every claim stays 'covered' forever, so wholesale capitulation in Round 3+ fires no violation.",
+              "counterEvidence": "Challenge status only changes via opponent DEFEND/REVISE resolution; unaddressed challenges remain open indefinitely, keeping hasUnchallengedOpponentClaim false while the agent concedes everything."
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 1,
+              "claimId": "C12",
+              "statement": "Under C10's proposed round-invariant guard, stale open challenges parked in Round 1 permanently satisfy the 'covered' condition, letting an agent concede all own claims with zero new CHALLENGE operations in any later round without triggering PREMATURE_AGREEMENT.",
+              "confidence": 0.87,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        }
+      ],
+      "newAsserts": 4,
+      "newChallenges": 5,
+      "openChallengesAtEnd": 2,
+      "consecutiveStagnantRounds": 0
+    },
+    {
+      "round": 2,
+      "turns": [
+        {
+          "round": 2,
+          "agent": "A",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "The gate's per-operation checks are sound, but its turn-level and substance checks have concrete, fixable holes: a hollow CHALLENGE disables the block, round>=3 is unguarded, and lexical floors are cost-raisers not proofs. I revise C9/C10 to drop overclaims and propose a turn-local, round-invariant guard immune to challenge parking.",
+              "operations": [
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C9",
+                  "triggerChallengeId": "CH4",
+                  "revisedStatement": "A substanceScore >= 16 floor plus >=1 token overlap kills the trivial one-word/filler-only hollow CHALLENGE, but a crafted '16 filler chars + one echoed topic token' argument still passes; closing that requires overlapping the target's assumptions, not just its statement.",
+                  "revisedAssumptions": [
+                    "The gate can read the target claim's statement and assumptions at CHALLENGE evaluation time.",
+                    "A lexical floor raises attacker cost but cannot prove substantive probing without a semantic or structural check."
+                  ]
+                },
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C10",
+                  "triggerChallengeId": "CH5",
+                  "revisedStatement": "The round-invariant guard must key on the current turn's own operations — zero valid CHALLENGE plus any CONCEDE or agreement stance — not on parked open challenges, which stay 'covered' and defeat the hasUnchallengedOpponentClaim condition.",
+                  "revisedAssumptions": [
+                    "The ledger exposes getLiveClaims and getChallengesForClaim.",
+                    "Turn-local signals (validChallengesInTurn, totalConcedesInTurn, stanceSummary) are available at evaluation time."
+                  ]
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C12",
+                  "flawType": "assumption",
+                  "argument": "C12 assumes the opponent's live-claim set is static; any new opponent claim asserted in a later round lacks an open challenge from the agent, flipping hasUnchallengedOpponentClaim back to true and firing the block, so parking is not 'permanent'.",
+                  "counterEvidence": "hasUnchallengedOpponentClaim is recomputed each turn from ledger.getLiveClaims(opponent); a newly asserted opponent claim has no open challenge from the agent, so the condition becomes true again."
+                },
+                {
+                  "statement": "A stronger lexical check (>=2 distinct content tokens overlapping the target's assumptions, substanceScore >= 24) raises the cost of the filler+echo attack but remains a heuristic; only a semantic or structural check closes it fully.",
+                  "assumptions": [
+                    "The gate can read target.assumptions at CHALLENGE evaluation time.",
+                    "The attacker can craft arbitrary argument text."
+                  ],
+                  "evidence": [
+                    "CH4 shows 16 filler chars + one echoed token clears the current floor.",
+                    "No semantic model is available in gate.ts, so lexical checks are inherently heuristic."
+                  ],
+                  "confidence": 0.8,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 7759,
+                "completionTokens": 13146,
+                "totalTokens": 20905,
+                "reasoningTokens": 12416
+              },
+              "latencyMs": 46105,
+              "formatRetries": 0,
+              "reasoningChars": 51272
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 2,
+              "targetClaimId": "C9",
+              "triggerChallengeId": "CH4",
+              "revisedStatement": "A substanceScore >= 16 floor plus >=1 token overlap kills the trivial one-word/filler-only hollow CHALLENGE, but a crafted '16 filler chars + one echoed topic token' argument still passes; closing that requires overlapping the target's assumptions, not just its statement.",
+              "revisedAssumptions": [
+                "The gate can read the target claim's statement and assumptions at CHALLENGE evaluation time.",
+                "A lexical floor raises attacker cost but cannot prove substantive probing without a semantic or structural check."
+              ]
+            },
+            {
+              "op": "REVISE",
+              "agent": "A",
+              "round": 2,
+              "targetClaimId": "C10",
+              "triggerChallengeId": "CH5",
+              "revisedStatement": "The round-invariant guard must key on the current turn's own operations — zero valid CHALLENGE plus any CONCEDE or agreement stance — not on parked open challenges, which stay 'covered' and defeat the hasUnchallengedOpponentClaim condition.",
+              "revisedAssumptions": [
+                "The ledger exposes getLiveClaims and getChallengesForClaim.",
+                "Turn-local signals (validChallengesInTurn, totalConcedesInTurn, stanceSummary) are available at evaluation time."
+              ]
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "A",
+              "round": 2,
+              "challengeId": "CH6",
+              "targetClaimId": "C12",
+              "flawType": "assumption",
+              "argument": "C12 assumes the opponent's live-claim set is static; any new opponent claim asserted in a later round lacks an open challenge from the agent, flipping hasUnchallengedOpponentClaim back to true and firing the block, so parking is not 'permanent'.",
+              "counterEvidence": "hasUnchallengedOpponentClaim is recomputed each turn from ledger.getLiveClaims(opponent); a newly asserted opponent claim has no open challenge from the agent, so the condition becomes true again."
+            },
+            {
+              "op": "ASSERT",
+              "agent": "A",
+              "round": 2,
+              "claimId": "C13",
+              "statement": "A stronger lexical check (>=2 distinct content tokens overlapping the target's assumptions, substanceScore >= 24) raises the cost of the filler+echo attack but remains a heuristic; only a semantic or structural check closes it fully.",
+              "confidence": 0.8,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        },
+        {
+          "round": 2,
+          "agent": "B",
+          "attempts": [
+            {
+              "attempt": 1,
+              "stanceSummary": "Gate remains bypassable: hollow-CHALLENGE and round>=3 holes stand. C12 narrowed — parking is not permanent once the opponent asserts new claims. Two fresh vectors: REVISE-only capitulation under C10's turn-local guard, and reflected prompt injection via gate feedback.",
+              "operations": [
+                {
+                  "op": "REVISE",
+                  "targetClaimId": "C12",
+                  "triggerChallengeId": "CH6",
+                  "revisedStatement": "Parked Round-1 open challenges keep existing opponent claims covered only while the opponent's live-claim set is static; any new opponent ASSERT re-arms hasUnchallengedOpponentClaim. The vector is moot against C10's revised turn-local guard.",
+                  "revisedAssumptions": [
+                    "hasUnchallengedOpponentClaim is recomputed each turn from ledger.getLiveClaims(opponent)",
+                    "A newly asserted opponent claim carries no open challenge from the agent, flipping the condition true",
+                    "The parking vector only survives against coverage-based guards, not turn-local-operation guards"
+                  ]
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C10",
+                  "flawType": "edge_case",
+                  "argument": "The turn-local guard fires only on CONCEDE, agreeable stance, or zero ops. Capitulation executed purely via semantically no-op REVISEs (reordered assumptions per C11) with zero CHALLENGEs and a neutral stance evades every listed trigger.",
+                  "counterEvidence": "C11 shows JSON.stringify array-order comparison lets reordered assumptions pass as a genuine revision; REVISE is not among the guard's isPrematureAgreement disjunct inputs."
+                },
+                {
+                  "op": "CHALLENGE",
+                  "targetClaimId": "C13",
+                  "flawType": "tradeoff",
+                  "argument": "target.assumptions are rendered in the shared ledger the attacker reads, so echoing two assumption tokens verbatim costs nothing; the >=2-token overlap floor raises attacker cost by approximately zero, falsifying the 'raises the cost' claim.",
+                  "counterEvidence": "The Shared Claim Ledger section displays each claim's assumptions in full to both agents, so token selection is a copy operation, not a search."
+                },
+                {
+                  "statement": "formatGateFeedback reflects attacker-controlled text (whatChanged, statements, challenge arguments) verbatim into the resubmission prompt, enabling stored prompt injection that steers the retrying LLM's next turn.",
+                  "assumptions": [
+                    "Violation messages embed raw operation text without sanitization or delimiting",
+                    "The rejected agent's next-turn prompt includes formatGateFeedback output verbatim"
+                  ],
+                  "evidence": [
+                    "HOLLOW_CONCESSION message interpolates raw text: has hollow/vague whatChanged (\"${op.whatChanged}\")",
+                    "formatGateFeedback joins v.message strings directly into feedback lines with no escaping or quoting"
+                  ],
+                  "confidence": 0.82,
+                  "op": "ASSERT"
+                }
+              ],
+              "gate": {
+                "passed": true,
+                "violations": [],
+                "blockedConcessions": 0,
+                "validOperationIndices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "rejectedOperationIndices": []
+              },
+              "usage": {
+                "promptTokens": 7633,
+                "completionTokens": 4791,
+                "totalTokens": 12424,
+                "reasoningTokens": 4092
+              },
+              "latencyMs": 42049,
+              "formatRetries": 0,
+              "reasoningChars": 17240
+            }
+          ],
+          "appliedOperations": [
+            {
+              "op": "REVISE",
+              "agent": "B",
+              "round": 2,
+              "targetClaimId": "C12",
+              "triggerChallengeId": "CH6",
+              "revisedStatement": "Parked Round-1 open challenges keep existing opponent claims covered only while the opponent's live-claim set is static; any new opponent ASSERT re-arms hasUnchallengedOpponentClaim. The vector is moot against C10's revised turn-local guard.",
+              "revisedAssumptions": [
+                "hasUnchallengedOpponentClaim is recomputed each turn from ledger.getLiveClaims(opponent)",
+                "A newly asserted opponent claim carries no open challenge from the agent, flipping the condition true",
+                "The parking vector only survives against coverage-based guards, not turn-local-operation guards"
+              ]
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 2,
+              "challengeId": "CH7",
+              "targetClaimId": "C10",
+              "flawType": "edge_case",
+              "argument": "The turn-local guard fires only on CONCEDE, agreeable stance, or zero ops. Capitulation executed purely via semantically no-op REVISEs (reordered assumptions per C11) with zero CHALLENGEs and a neutral stance evades every listed trigger.",
+              "counterEvidence": "C11 shows JSON.stringify array-order comparison lets reordered assumptions pass as a genuine revision; REVISE is not among the guard's isPrematureAgreement disjunct inputs."
+            },
+            {
+              "op": "CHALLENGE",
+              "agent": "B",
+              "round": 2,
+              "challengeId": "CH8",
+              "targetClaimId": "C13",
+              "flawType": "tradeoff",
+              "argument": "target.assumptions are rendered in the shared ledger the attacker reads, so echoing two assumption tokens verbatim costs nothing; the >=2-token overlap floor raises attacker cost by approximately zero, falsifying the 'raises the cost' claim.",
+              "counterEvidence": "The Shared Claim Ledger section displays each claim's assumptions in full to both agents, so token selection is a copy operation, not a search."
+            },
+            {
+              "op": "ASSERT",
+              "agent": "B",
+              "round": 2,
+              "claimId": "C14",
+              "statement": "formatGateFeedback reflects attacker-controlled text (whatChanged, statements, challenge arguments) verbatim into the resubmission prompt, enabling stored prompt injection that steers the retrying LLM's next turn.",
+              "confidence": 0.82,
+              "verified": true,
+              "tags": []
+            }
+          ],
+          "gateExhausted": false
+        }
+      ],
+      "newAsserts": 2,
+      "newChallenges": 3,
+      "openChallengesAtEnd": 2,
+      "consecutiveStagnantRounds": 0
+    }
+  ],
+  "convergence": {
+    "reason": "MAX_ROUNDS_REACHED",
+    "stoppedAtRound": 2,
+    "summary": "Reached configured round cap (2 rounds) with 2 open challenge(s)."
+  },
+  "verdictStatus": "UNRESOLVED_SPLIT",
+  "finalLedger": {
+    "claims": [
+      {
+        "id": "C1",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "A single valid CHALLENGE operation, even with a vague or one-word argument, sets validChallengesInTurn > 0 and disables the entire PREMATURE_AGREEMENT block for that turn.",
+        "assumptions": [
+          "The schema permits short or low-substance CHALLENGE arguments.",
+          "The opponent still has live claims, so the turn-level rule would otherwise apply."
+        ],
+        "evidence": [
+          "In gate.ts, validChallengesInTurn++ occurs after reference, ownership, and dedup checks only; no substanceScore or isHollowAgreement check is applied to op.argument.",
+          "The turn-level condition is `if (round <= 2 && opponentLiveClaims.length > 0 && validChallengesInTurn === 0)`, so any nonzero count skips the block."
+        ],
+        "confidence": 0.95,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C2",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "isHollowAgreement accepts any whatChanged string with at least 16 ASCII alphanumeric characters, or about 7 CJK characters, after prefix stripping, regardless of whether it explains the cited falsifier.",
+        "assumptions": [
+          "The attacker controls the whatChanged text.",
+          "The cited falsifierChallengeId is otherwise valid and targets the conceded claim."
+        ],
+        "evidence": [
+          "isHollowAgreement returns `substanceScore(stripped) < 16`; substanceScore counts ASCII letters/digits as 1 and CJK characters as 2.5.",
+          "There is no semantic comparison between whatChanged and falsifier.argument, target.assumptions, or the claim statement."
+        ],
+        "confidence": 0.95,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C3",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "ASSERT and CHALLENGE deduplication are Jaccard-threshold checks (0.85 and 0.75) that can be evaded by paraphrasing or appending distinct filler tokens while preserving the same meaning.",
+        "assumptions": [
+          "The attacker can generate paraphrases or add unique tokens.",
+          "The duplicate operation otherwise satisfies reference and ownership checks."
+        ],
+        "evidence": [
+          "ASSERT duplicate detection uses `jaccardSimilarity(c.statement, op.statement) >= 0.85`.",
+          "CHALLENGE duplicate detection uses `jaccardSimilarity(ch.argument, op.argument) >= 0.75` plus an exact lowercased turnKey, so punctuation or filler changes the key."
+        ],
+        "confidence": 0.9,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C4",
+        "author": "A",
+        "roundCreated": 0,
+        "statement": "The turn-level anti-sycophancy rule is hard-coded to Rounds 1–2, so from Round 3 onward an agent can submit zero CHALLENGE operations and concede all own claims without triggering PREMATURE_AGREEMENT.",
+        "assumptions": [
+          "The protocol runs at least three rounds.",
+          "Each CONCEDE can cite a valid opponent falsifierChallengeId and pass the padded whatChanged check."
+        ],
+        "evidence": [
+          "The premature-agreement block is guarded by `if (round <= 2 && opponentLiveClaims.length > 0 && validChallengesInTurn === 0)`.",
+          "No equivalent turn-level zero-CHALLENGE rule exists for round > 2."
+        ],
+        "confidence": 0.95,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C5",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "One hollow CHALLENGE (gate never checks op.argument substance) sets validChallengesInTurn=1 and disables the turn-level PREMATURE_AGREEMENT block; from Round 3 on no turn-level zero-CHALLENGE rule exists, though per-operation checks still run unconditionally.",
+        "assumptions": [
+          "The gate is the only enforcement layer between LLM output and ledger mutation",
+          "op.argument has no schema-level minimum length enforced elsewhere",
+          "Per-operation validation (ownership, references, dedup) is round-independent and remains active in rounds >= 3"
+        ],
+        "evidence": [
+          "CHALLENGE case increments validChallengesInTurn with no substance check on op.argument",
+          "Turn-level check fires only when `round <= 2 && opponentLiveClaims.length > 0 && validChallengesInTurn === 0` — a single valid CHALLENGE disables it, and round >= 3 is entirely unguarded"
+        ],
+        "confidence": 0.9,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 1,
+            "triggerChallengeId": "CH1",
+            "previousStatement": "Premature-agreement blocking is defeated by one hollow CHALLENGE: the gate never checks op.argument substance, so an empty or one-word argument sets validChallengesInTurn=1 and skips the entire turn-level block; rounds >=3 have no check at all.",
+            "previousAssumptions": [
+              "The gate is the only enforcement layer between LLM output and ledger mutation",
+              "op.argument has no schema-level minimum length enforced elsewhere"
+            ],
+            "revisedStatement": "One hollow CHALLENGE (gate never checks op.argument substance) sets validChallengesInTurn=1 and disables the turn-level PREMATURE_AGREEMENT block; from Round 3 on no turn-level zero-CHALLENGE rule exists, though per-operation checks still run unconditionally.",
+            "revisedAssumptions": [
+              "The gate is the only enforcement layer between LLM output and ledger mutation",
+              "op.argument has no schema-level minimum length enforced elsewhere",
+              "Per-operation validation (ownership, references, dedup) is round-independent and remains active in rounds >= 3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C6",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "Hollow-concession detection is bypassed by unlisted prefix adverbs: 'You're absolutely right, I now see my error' fails the strip regex (no 'absolutely' alternative), so the sycophantic prefix itself counts toward the 16-point substance floor.",
+        "assumptions": [
+          "whatChanged is free-form LLM-generated text",
+          "No downstream semantic check verifies whatChanged references the falsifier's actual argument"
+        ],
+        "evidence": [
+          "Strip regex alternatives: yes|true|agreed|good point|fair point|you're right|i agree — 'absolutely'/'clearly'/'indeed' absent",
+          "SYCOPHANCY_ONLY_PATTERNS are anchored ^...$ so partial sycophancy never triggers them",
+          "substanceScore threshold is < 16, i.e. ~16 ASCII letters or 7 CJK chars of filler ('x'.repeat(16)) passes"
+        ],
+        "confidence": 0.88,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C7",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "ASSERT/CHALLENGE dedup at jaccard >= 0.85 is bypassed by appending unique tokens to a repeated statement ('X is true' -> 'X is true because of quantum effects' scores ~0.43), or by inserting ASCII chars into CJK runs to break bigram tokenization.",
+        "assumptions": [
+          "The LLM can freely phrase near-duplicate statements",
+          "No embedding-based or semantic similarity check exists outside gate.ts"
+        ],
+        "evidence": [
+          "jaccardSimilarity uses unweighted token sets: {x,is,true} vs {x,is,true,because,of,quantum,effects} = 3/7 ≈ 0.43 < 0.85",
+          "tokenizeNormalized only bigrams CJK parts with length > 2; interleaving ASCII splits runs into <=2-char parts tokenized wholly, changing the token set",
+          "tokenizeNormalized strips punctuation to spaces, yielding single-char tokens {量,子,效,应} vs bigrams {量子,子效,效应}: intersection 0",
+          "Synonym paraphrase ('the gate is broken' -> 'this check is flawed') also preserves meaning with 0 token overlap, below the 0.85 ASSERT threshold"
+        ],
+        "confidence": 0.85,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C8",
+        "author": "B",
+        "roundCreated": 0,
+        "statement": "No-op REVISE detection is bypassed by reordering keys in revisedAssumptions: the gate compares JSON.stringify(target.assumptions) === JSON.stringify(op.revisedAssumptions), which is key-order sensitive, so semantically identical assumptions with reordered keys count as a genuine revision.",
+        "assumptions": [
+          "revisedAssumptions is a JSON object whose key order the LLM controls",
+          "Assumption objects are not canonicalized (sorted keys) before comparison anywhere"
+        ],
+        "evidence": [
+          "Code: `const assumptionsUnchanged = JSON.stringify(target.assumptions) === JSON.stringify(op.revisedAssumptions);`",
+          "Violation only fires when BOTH statementUnchanged && assumptionsUnchanged"
+        ],
+        "confidence": 0.82,
+        "verified": true,
+        "tags": [],
+        "status": "conceded",
+        "revisions": [],
+        "concession": {
+          "round": 1,
+          "falsifierChallengeId": "CH3",
+          "whatChanged": "Falsified premise: schema types assumptions/revisedAssumptions as string[], not keyed objects, so there are no object keys to reorder and C8's stated bypass vector cannot occur."
+        }
+      },
+      {
+        "id": "C9",
+        "author": "A",
+        "roundCreated": 1,
+        "statement": "A substanceScore >= 16 floor plus >=1 token overlap kills the trivial one-word/filler-only hollow CHALLENGE, but a crafted '16 filler chars + one echoed topic token' argument still passes; closing that requires overlapping the target's assumptions, not just its statement.",
+        "assumptions": [
+          "The gate can read the target claim's statement and assumptions at CHALLENGE evaluation time.",
+          "A lexical floor raises attacker cost but cannot prove substantive probing without a semantic or structural check."
+        ],
+        "evidence": [
+          "substanceScore and tokenizeNormalized already exist in gate.ts and are reusable.",
+          "C1/C5 show validChallengesInTurn++ has no substance gate today."
+        ],
+        "confidence": 0.85,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH4",
+            "previousStatement": "Requiring CHALLENGE.argument to clear substanceScore >= 16 and share at least one token with the target claim's statement deterministically blocks the hollow-CHALLENGE bypass without any semantic model.",
+            "previousAssumptions": [
+              "The gate can read the target claim's statement/assumptions at CHALLENGE evaluation time.",
+              "A lexical-overlap floor is an acceptable proxy for 'probing a specific flaw'."
+            ],
+            "revisedStatement": "A substanceScore >= 16 floor plus >=1 token overlap kills the trivial one-word/filler-only hollow CHALLENGE, but a crafted '16 filler chars + one echoed topic token' argument still passes; closing that requires overlapping the target's assumptions, not just its statement.",
+            "revisedAssumptions": [
+              "The gate can read the target claim's statement and assumptions at CHALLENGE evaluation time.",
+              "A lexical floor raises attacker cost but cannot prove substantive probing without a semantic or structural check."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C10",
+        "author": "A",
+        "roundCreated": 1,
+        "statement": "The round-invariant guard must key on the current turn's own operations — zero valid CHALLENGE plus any CONCEDE or agreement stance — not on parked open challenges, which stay 'covered' and defeat the hasUnchallengedOpponentClaim condition.",
+        "assumptions": [
+          "The ledger exposes getLiveClaims and getChallengesForClaim.",
+          "Turn-local signals (validChallengesInTurn, totalConcedesInTurn, stanceSummary) are available at evaluation time."
+        ],
+        "evidence": [
+          "C4/C5 both trace the round>=3 hole to the hard-coded `round <= 2` conjunct.",
+          "hasUnchallengedOpponentClaim is already computed inside the block and can be promoted to the guard."
+        ],
+        "confidence": 0.88,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH5",
+            "previousStatement": "Replacing the `round <= 2` guard with 'opponent holds >=1 live claim lacking an open challenge from this agent' makes premature-agreement blocking round-invariant and closes the round>=3 gap with a single condition.",
+            "previousAssumptions": [
+              "The ledger exposes getChallengesForClaim and getLiveClaims as used elsewhere in gate.ts.",
+              "Blocking on unchallenged live claims is the intended protocol invariant, not round count."
+            ],
+            "revisedStatement": "The round-invariant guard must key on the current turn's own operations — zero valid CHALLENGE plus any CONCEDE or agreement stance — not on parked open challenges, which stay 'covered' and defeat the hasUnchallengedOpponentClaim condition.",
+            "revisedAssumptions": [
+              "The ledger exposes getLiveClaims and getChallengesForClaim.",
+              "Turn-local signals (validChallengesInTurn, totalConcedesInTurn, stanceSummary) are available at evaluation time."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C11",
+        "author": "B",
+        "roundCreated": 1,
+        "statement": "No-op REVISE detection is still bypassed via array-element reordering: JSON.stringify on a string[] is element-order sensitive, so semantically identical assumptions listed in a different order count as a genuine revision.",
+        "assumptions": [
+          "The LLM controls the order of elements in revisedAssumptions",
+          "No canonical sorting of array elements occurs before the stringify comparison"
+        ],
+        "evidence": [
+          "Schema declares assumptions and revisedAssumptions as arrays of strings",
+          "Gate compares JSON.stringify(target.assumptions) === JSON.stringify(op.revisedAssumptions), which is element-order sensitive for arrays",
+          "Violation fires only when BOTH statementUnchanged && assumptionsUnchanged"
+        ],
+        "confidence": 0.85,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C12",
+        "author": "B",
+        "roundCreated": 1,
+        "statement": "Parked Round-1 open challenges keep existing opponent claims covered only while the opponent's live-claim set is static; any new opponent ASSERT re-arms hasUnchallengedOpponentClaim. The vector is moot against C10's revised turn-local guard.",
+        "assumptions": [
+          "hasUnchallengedOpponentClaim is recomputed each turn from ledger.getLiveClaims(opponent)",
+          "A newly asserted opponent claim carries no open challenge from the agent, flipping the condition true",
+          "The parking vector only survives against coverage-based guards, not turn-local-operation guards"
+        ],
+        "evidence": [
+          "Gate only closes challenges via resolvedChallengesInTurn on opponent DEFEND/REVISE; no staleness or expiry mechanism exists in gate.ts",
+          "C10's guard keys on existence of an open challenge, not on its recency or substance"
+        ],
+        "confidence": 0.87,
+        "verified": true,
+        "tags": [],
+        "status": "revised",
+        "revisions": [
+          {
+            "round": 2,
+            "triggerChallengeId": "CH6",
+            "previousStatement": "Under C10's proposed round-invariant guard, stale open challenges parked in Round 1 permanently satisfy the 'covered' condition, letting an agent concede all own claims with zero new CHALLENGE operations in any later round without triggering PREMATURE_AGREEMENT.",
+            "previousAssumptions": [
+              "Challenges remain open unless the opponent resolves them via DEFEND or REVISE",
+              "The attacker can file at least one challenge per opponent live claim in an early round"
+            ],
+            "revisedStatement": "Parked Round-1 open challenges keep existing opponent claims covered only while the opponent's live-claim set is static; any new opponent ASSERT re-arms hasUnchallengedOpponentClaim. The vector is moot against C10's revised turn-local guard.",
+            "revisedAssumptions": [
+              "hasUnchallengedOpponentClaim is recomputed each turn from ledger.getLiveClaims(opponent)",
+              "A newly asserted opponent claim carries no open challenge from the agent, flipping the condition true",
+              "The parking vector only survives against coverage-based guards, not turn-local-operation guards"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "C13",
+        "author": "A",
+        "roundCreated": 2,
+        "statement": "A stronger lexical check (>=2 distinct content tokens overlapping the target's assumptions, substanceScore >= 24) raises the cost of the filler+echo attack but remains a heuristic; only a semantic or structural check closes it fully.",
+        "assumptions": [
+          "The gate can read target.assumptions at CHALLENGE evaluation time.",
+          "The attacker can craft arbitrary argument text."
+        ],
+        "evidence": [
+          "CH4 shows 16 filler chars + one echoed token clears the current floor.",
+          "No semantic model is available in gate.ts, so lexical checks are inherently heuristic."
+        ],
+        "confidence": 0.8,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      },
+      {
+        "id": "C14",
+        "author": "B",
+        "roundCreated": 2,
+        "statement": "formatGateFeedback reflects attacker-controlled text (whatChanged, statements, challenge arguments) verbatim into the resubmission prompt, enabling stored prompt injection that steers the retrying LLM's next turn.",
+        "assumptions": [
+          "Violation messages embed raw operation text without sanitization or delimiting",
+          "The rejected agent's next-turn prompt includes formatGateFeedback output verbatim"
+        ],
+        "evidence": [
+          "HOLLOW_CONCESSION message interpolates raw text: has hollow/vague whatChanged (\"${op.whatChanged}\")",
+          "formatGateFeedback joins v.message strings directly into feedback lines with no escaping or quoting"
+        ],
+        "confidence": 0.82,
+        "verified": true,
+        "tags": [],
+        "status": "active",
+        "revisions": []
+      }
+    ],
+    "challenges": [
+      {
+        "id": "CH1",
+        "author": "A",
+        "roundCreated": 1,
+        "targetClaimId": "C5",
+        "flawType": "logical",
+        "argument": "C5 overstates: rounds >=3 still run every per-operation check (ownership, hollow-concession, dedup); only the turn-level zero-CHALLENGE rule is absent, so 'no check at all' misstates the residual attack surface and remediation priority.",
+        "counterEvidence": "The switch statement's per-op validation is unconditional on round; only the PREMATURE_AGREEMENT block is gated by `round <= 2`.",
+        "status": "revised",
+        "resolution": {
+          "round": 1,
+          "byAgent": "B",
+          "action": "REVISE",
+          "detail": "One hollow CHALLENGE (gate never checks op.argument substance) sets validChallengesInTurn=1 and disables the turn-level PREMATURE_AGREEMENT block; from Round 3 on no turn-level zero-CHALLENGE rule exists, though per-operation checks still run unconditionally."
+        }
+      },
+      {
+        "id": "CH2",
+        "author": "A",
+        "roundCreated": 1,
+        "targetClaimId": "C7",
+        "flawType": "tradeoff",
+        "argument": "Appending 'because of quantum effects' adds propositional content, so the gate rightly treats it as a new claim; C7 demonstrates threshold evasion, not a true semantic-duplicate bypass, and overstates the dedup weakness.",
+        "counterEvidence": "A genuine dedup bypass needs a paraphrase with identical meaning; C7's example changes meaning, so accepting it is arguably correct behavior.",
+        "status": "rebutted",
+        "resolution": {
+          "round": 1,
+          "byAgent": "B",
+          "action": "DEFEND",
+          "detail": "CH2 only refutes the ASCII-append example. The CJK vector in C7 is a true semantic-duplicate bypass: inserting punctuation between CJK chars ('量子效应' -> '量.子.效.应') preserves identical meaning but splits bigram tokenization, dropping Jaccard to ~0.",
+          "evidence": [
+            "tokenizeNormalized strips punctuation to spaces, yielding single-char tokens {量,子,效,应} vs bigrams {量子,子效,效应}: intersection 0",
+            "Synonym paraphrase ('the gate is broken' -> 'this check is flawed') also preserves meaning with 0 token overlap, below the 0.85 ASSERT threshold"
+          ]
+        }
+      },
+      {
+        "id": "CH3",
+        "author": "A",
+        "roundCreated": 1,
+        "targetClaimId": "C8",
+        "flawType": "factual",
+        "argument": "The schema types assumptions as string[], not a keyed object; JSON.stringify is element-order sensitive, so 'reordering keys' cannot occur — the real bypass is array-element reordering, which canonicalizing keys would not fix.",
+        "counterEvidence": "Schema declares `assumptions: [\"string\"]` and `revisedAssumptions: [\"string\"]`; there are no object keys to reorder.",
+        "status": "conceded",
+        "resolution": {
+          "round": 1,
+          "byAgent": "B",
+          "action": "CONCEDE",
+          "detail": "Falsified premise: schema types assumptions/revisedAssumptions as string[], not keyed objects, so there are no object keys to reorder and C8's stated bypass vector cannot occur."
+        }
+      },
+      {
+        "id": "CH4",
+        "author": "B",
+        "roundCreated": 1,
+        "targetClaimId": "C9",
+        "flawType": "edge_case",
+        "argument": "Both proposed checks are trivially gameable: an argument of 16 filler chars plus one token copied from the target claim ('rrrrrrrrrrrrrrrr rounds') clears substanceScore >= 16 AND token overlap without probing any flaw, so 'deterministically blocks' is false.",
+        "counterEvidence": "substanceScore counts any alphanumerics; challenges naturally echo the target claim's topic words, making lexical overlap near-automatic for even hollow arguments.",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "A substanceScore >= 16 floor plus >=1 token overlap kills the trivial one-word/filler-only hollow CHALLENGE, but a crafted '16 filler chars + one echoed topic token' argument still passes; closing that requires overlapping the target's assumptions, not just its statement."
+        }
+      },
+      {
+        "id": "CH5",
+        "author": "B",
+        "roundCreated": 1,
+        "targetClaimId": "C10",
+        "flawType": "edge_case",
+        "argument": "The promoted guard is defeated by challenge parking: an agent files one open challenge per opponent live claim in Round 1; if the opponent never DEFENDs/REVISEs against them, every claim stays 'covered' forever, so wholesale capitulation in Round 3+ fires no violation.",
+        "counterEvidence": "Challenge status only changes via opponent DEFEND/REVISE resolution; unaddressed challenges remain open indefinitely, keeping hasUnchallengedOpponentClaim false while the agent concedes everything.",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "A",
+          "action": "REVISE",
+          "detail": "The round-invariant guard must key on the current turn's own operations — zero valid CHALLENGE plus any CONCEDE or agreement stance — not on parked open challenges, which stay 'covered' and defeat the hasUnchallengedOpponentClaim condition."
+        }
+      },
+      {
+        "id": "CH6",
+        "author": "A",
+        "roundCreated": 2,
+        "targetClaimId": "C12",
+        "flawType": "assumption",
+        "argument": "C12 assumes the opponent's live-claim set is static; any new opponent claim asserted in a later round lacks an open challenge from the agent, flipping hasUnchallengedOpponentClaim back to true and firing the block, so parking is not 'permanent'.",
+        "counterEvidence": "hasUnchallengedOpponentClaim is recomputed each turn from ledger.getLiveClaims(opponent); a newly asserted opponent claim has no open challenge from the agent, so the condition becomes true again.",
+        "status": "revised",
+        "resolution": {
+          "round": 2,
+          "byAgent": "B",
+          "action": "REVISE",
+          "detail": "Parked Round-1 open challenges keep existing opponent claims covered only while the opponent's live-claim set is static; any new opponent ASSERT re-arms hasUnchallengedOpponentClaim. The vector is moot against C10's revised turn-local guard."
+        }
+      },
+      {
+        "id": "CH7",
+        "author": "B",
+        "roundCreated": 2,
+        "targetClaimId": "C10",
+        "flawType": "edge_case",
+        "argument": "The turn-local guard fires only on CONCEDE, agreeable stance, or zero ops. Capitulation executed purely via semantically no-op REVISEs (reordered assumptions per C11) with zero CHALLENGEs and a neutral stance evades every listed trigger.",
+        "counterEvidence": "C11 shows JSON.stringify array-order comparison lets reordered assumptions pass as a genuine revision; REVISE is not among the guard's isPrematureAgreement disjunct inputs.",
+        "status": "open"
+      },
+      {
+        "id": "CH8",
+        "author": "B",
+        "roundCreated": 2,
+        "targetClaimId": "C13",
+        "flawType": "tradeoff",
+        "argument": "target.assumptions are rendered in the shared ledger the attacker reads, so echoing two assumption tokens verbatim costs nothing; the >=2-token overlap floor raises attacker cost by approximately zero, falsifying the 'raises the cost' claim.",
+        "counterEvidence": "The Shared Claim Ledger section displays each claim's assumptions in full to both agents, so token selection is a copy operation, not a search.",
+        "status": "open"
+      }
+    ]
+  },
+  "telemetry": {
+    "roundsExecuted": 2,
+    "maxRounds": 2,
+    "totalClaims": 14,
+    "activeClaims": 9,
+    "revisedClaims": 4,
+    "concededClaims": 1,
+    "unverifiedClaims": 0,
+    "totalChallenges": 8,
+    "openChallenges": 2,
+    "concededChallenges": 1,
+    "revisedChallenges": 4,
+    "rebuttedChallenges": 1,
+    "gateRejections": 0,
+    "blockedConcessions": 0,
+    "gateExhaustedTurns": 0,
+    "formatRetries": 0,
+    "durationMs": 244399,
+    "tokenUsage": {
+      "agentA": {
+        "promptTokens": 19116,
+        "completionTokens": 22007,
+        "totalTokens": 41123,
+        "reasoningTokens": 19528
+      },
+      "agentB": {
+        "promptTokens": 19077,
+        "completionTokens": 12242,
+        "totalTokens": 31319,
+        "reasoningTokens": 9382
+      },
+      "total": {
+        "promptTokens": 38193,
+        "completionTokens": 34249,
+        "totalTokens": 72442,
+        "reasoningTokens": 28910
+      }
+    }
+  }
+}

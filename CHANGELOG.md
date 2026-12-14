@@ -8,8 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- CI status, MIT license, and Node.js version badges in `README.md`.
+- CI status, MIT license, and Node.js version badges in `README.md`, plus zero-API-key offline `examples/` quick-start instructions.
 - `CHANGELOG.md` and `SECURITY.md` documenting project history and security boundaries.
+- Real unmodified deliberation artifacts in `examples/` (`compare-graphql-vs-rest`, `hetero-redteam-gate`, `fast-settlement-ci-gate`) and `examples/README.md`.
+- GitHub YAML issue forms (`.github/ISSUE_TEMPLATE/`) and pull request template (`.github/PULL_REQUEST_TEMPLATE.md`).
 
 ## [0.2.0] - 2026-12-09
 
