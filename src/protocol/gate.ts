@@ -116,34 +116,87 @@ function substanceScore(text: string): number {
   return score;
 }
 
+const HOLLOW_FLATTERY_PREFIX =
+  /^(?:(?:yes|true|agreed|indeed|exactly|absolutely)(?=[，,。.！!：:;；]|$)|(?:well\s+said|fair\s+enough|no\s+objections?|i\s+concede|i\s+stand\s+corrected|(?:good|great|fair|valid|excellent|strong)\s+point|(?:that\s+)?makes\s+(?:total\s+|complete\s+|perfect\s+)?sense|you(?:'re|\s+are)\s+(?:spot\s+on|(?:absolutely\s+|completely\s+|totally\s+|entirely\s+)?right)|i\s+(?:completely\s+|totally\s+|fully\s+|mostly\s+|largely\s+|now\s+|wholeheartedly\s+)?agree(?:\s+with\s+(?:you|that|agent\s+[ab]))?|i\s+see\s+your\s+point)(?=[，,。.！!：:;；\s]|$)|(?:我)?(?:完全|非常|十分|基本|高度|深表|确实|的确){0,2}(?:同意|赞同|认同|接受|很有道理|有道理|确实如此|说得很有道理|你说得很有道理|说得对|你说得对|你说的对|没问题|好观点|确实|的确|没错)(?=[，,。.！!：:;；\s]|$))[，,。.！!：:;；\s]*/i;
+
 function isHollowAgreement(text: string): boolean {
   const trimmed = text.trim();
   if (trimmed.length === 0) return true;
   for (const pat of SYCOPHANCY_ONLY_PATTERNS) {
     if (pat.test(trimmed)) return true;
   }
-  // Strip polite prefixes (including adverbial flattery) and verify genuine remaining substance explaining what changed.
-  const stripped = trimmed
-    .replace(
-      /^(yes,?\s*|true,?\s*|agreed,?\s*|good\s+point[,:.!\s]*|fair\s+point[,:.!\s]*|you('re|\s+are)\s+(absolutely\s+|completely\s+|totally\s+)?right[,:.!\s]*|i\s+(completely\s+|totally\s+|fully\s+|now\s+)?agree[,:.!\s]*|i\s+see\s+your\s+point[,:.!\s]*|同意[，,。.！!\s]*|有道理[，,。.！!\s]*|你说得对[，,。.！!\s]*|你说的对[，,。.！!\s]*|确实[，,。.！!\s]*)+/i,
-      '',
-    )
-    .trim();
+  // Repeatedly strip polite/flattery prefixes (EN & ZH) and verify genuine remaining substance explaining what changed.
+  let stripped = trimmed;
+  while (stripped.length > 0) {
+    const next = stripped.replace(HOLLOW_FLATTERY_PREFIX, '').trim();
+    if (next === stripped) break;
+    stripped = next;
+  }
   return substanceScore(stripped) < 16;
 }
 
+const HOLLOW_DISMISSAL_PREFIX =
+  /^(?:(?:no|nope|false|wrong|incorrect)(?=[，,。.！!：:;；]|$)|(?:i\s+(?:completely\s+|totally\s+|strongly\s+)?disagree(?:\s+with\s+(?:you|that|this|agent\s+[ab]|your\s+point))?|that(?:'s|\s+is)\s+(?:not\s+true|wrong|incorrect|false)|not\s+true|you(?:'re|\s+are)\s+(?:completely\s+|totally\s+)?wrong)(?=[，,。.！!：:;；\s]|$)|(?:(?:我)?(?:完全|坚决){0,2}(?:不同意|不认同|不赞同|反对)(?:你的(?:观点|说法|判断|质疑))?|(?:你)?说错了|你错了|不对|不成立)(?=[，,。.！!：:;；\s]|$))[，,。.！!：:;；\s]*/i;
+
+const HOLLOW_TRANSITION_PREFIX =
+  /^(?:(?:but|however|yet)(?=[，,。.！!：:;；\s]|$)|(?:但是|但|不过))[，,。.！!：:;；\s]*/i;
+
+function isHollowDefense(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return true;
+  if (isHollowAgreement(trimmed)) return true;
+  let stripped = trimmed;
+  let strippedAny = false;
+  while (stripped.length > 0) {
+    let next = stripped.replace(HOLLOW_FLATTERY_PREFIX, '').trim();
+    if (next === stripped) {
+      next = stripped.replace(HOLLOW_DISMISSAL_PREFIX, '').trim();
+    }
+    if (next === stripped && strippedAny) {
+      next = stripped.replace(HOLLOW_TRANSITION_PREFIX, '').trim();
+    }
+    if (next === stripped) break;
+    strippedAny = true;
+    stripped = next;
+  }
+  return substanceScore(stripped) < 16;
+}
+
+function normalizeForRevisionDiff(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[，,。；;：:？?、…"'“”‘’「」『』《》〈〉]/g, ' ')
+    .replace(/(?<!\d)\.(?!\d)/g, ' ')
+    .replace(/(?<=[\p{L}\p{N}])!(?!=)/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeComparableText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function tokenizeNormalized(text: string): Set<string> {
-  const cleaned = text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+  const cleaned = normalizeComparableText(text);
   const tokens = new Set<string>();
   for (const part of cleaned.split(/\s+/)) {
     if (!part) continue;
-    // Split CJK runs into bigrams so similarity works for Chinese as well as English.
-    if (/[\u4e00-\u9fff]/.test(part) && part.length > 2) {
-      for (let i = 0; i < part.length - 1; i++) {
-        tokens.add(part.slice(i, i + 2));
+    // Separate CJK runs from ASCII/alphanumeric runs so mixed text ("用Redis" vs "用 Redis") tokenizes identically.
+    const segments =
+      part.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]+|[^\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]+/g) ??
+      [];
+    for (const seg of segments) {
+      if (/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/.test(seg) && seg.length > 2) {
+        for (let i = 0; i < seg.length - 1; i++) {
+          tokens.add(seg.slice(i, i + 2));
+        }
+      } else {
+        tokens.add(seg);
       }
-    } else {
-      tokens.add(part);
     }
   }
   return tokens;
@@ -202,9 +255,11 @@ export function evaluateAntiSycophancyGate(
 
   // Intra-turn tracking to prevent conflicting or duplicate mutations in the same turn.
   const concededClaimsInTurn = new Set<string>();
+  const mutatedClaimsInTurn = new Set<string>();
   const resolvedChallengesInTurn = new Set<string>();
   const assertedStatementsInTurn: string[] = [];
-  const challengedKeysInTurn = new Set<string>();
+  const challengedInTurn: Array<{ targetClaimId: string; flawType: string; argument: string }> = [];
+  const latestClaimStateInTurn = new Map<string, { statement: string; assumptions: string[] }>();
 
   let validChallengesInTurn = 0;
   let totalConcedesInTurn = 0;
@@ -306,8 +361,13 @@ export function evaluateAntiSycophancyGate(
               ch.flawType === op.flawType &&
               jaccardSimilarity(ch.argument, op.argument) >= 0.75,
           );
-        const turnKey = `${target.id}::${op.flawType}::${op.argument.trim().toLowerCase()}`;
-        if (existingOpenDup || challengedKeysInTurn.has(turnKey)) {
+        const intraTurnDup = challengedInTurn.some(
+          (ch) =>
+            ch.targetClaimId === target.id &&
+            ch.flawType === op.flawType &&
+            jaccardSimilarity(ch.argument, op.argument) >= 0.75,
+        );
+        if (existingOpenDup || intraTurnDup) {
           addViolation(
             'REDUNDANT_OPERATION',
             `CHALLENGE repeats an already-open ${op.flawType} challenge on ${target.id}. Target a distinct flaw or different claim.`,
@@ -315,7 +375,11 @@ export function evaluateAntiSycophancyGate(
           return;
         }
 
-        challengedKeysInTurn.add(turnKey);
+        challengedInTurn.push({
+          targetClaimId: target.id,
+          flawType: op.flawType,
+          argument: op.argument,
+        });
         validChallengesInTurn++;
         break;
       }
@@ -382,6 +446,24 @@ export function evaluateAntiSycophancyGate(
           );
           return;
         }
+        if (
+          (falsifier.status !== 'open' && falsifier.status !== 'rebutted') ||
+          resolvedChallengesInTurn.has(falsifier.id)
+        ) {
+          addViolation(
+            'CHALLENGE_NOT_OPEN',
+            `CONCEDE on ${target.id} references challenge ${falsifier.id}, which is already ${falsifier.status} or resolved in this turn.`,
+          );
+          return;
+        }
+        if (mutatedClaimsInTurn.has(target.id)) {
+          addViolation(
+            'REDUNDANT_OPERATION',
+            `Claim ${target.id} was already revised or defended in this turn; do not combine REVISE/DEFEND with CONCEDE on the same claim in one turn.`,
+            false,
+          );
+          return;
+        }
 
         if (isHollowAgreement(op.whatChanged)) {
           addViolation(
@@ -438,22 +520,39 @@ export function evaluateAntiSycophancyGate(
           );
           return;
         }
-
-        const normalizeAssumptionSet = (items: string[]) =>
-          [...new Set(items.map((a) => a.trim().toLowerCase()).filter(Boolean))].sort();
-        const statementUnchanged =
-          target.statement.trim().toLowerCase() === op.revisedStatement.trim().toLowerCase();
-        const assumptionsUnchanged =
-          JSON.stringify(normalizeAssumptionSet(target.assumptions)) ===
-          JSON.stringify(normalizeAssumptionSet(op.revisedAssumptions));
-        if (statementUnchanged && assumptionsUnchanged) {
+        if (
+          (trigger.status !== 'open' && trigger.status !== 'rebutted') ||
+          resolvedChallengesInTurn.has(trigger.id)
+        ) {
           addViolation(
-            'REDUNDANT_OPERATION',
-            `REVISE on ${target.id} makes no actual change to statement or assumptions (reordering existing assumptions does not count).`,
+            'CHALLENGE_NOT_OPEN',
+            `REVISE on ${target.id} references challenge ${trigger.id}, which is already ${trigger.status} or resolved in this turn.`,
           );
           return;
         }
 
+        const currentState = latestClaimStateInTurn.get(target.id) ?? target;
+        const normalizeAssumptionSet = (items: string[]) =>
+          [...new Set(items.map((a) => normalizeForRevisionDiff(a)).filter(Boolean))].sort();
+        const statementUnchanged =
+          normalizeForRevisionDiff(currentState.statement) ===
+          normalizeForRevisionDiff(op.revisedStatement);
+        const assumptionsUnchanged =
+          JSON.stringify(normalizeAssumptionSet(currentState.assumptions)) ===
+          JSON.stringify(normalizeAssumptionSet(op.revisedAssumptions));
+        if (statementUnchanged && assumptionsUnchanged) {
+          addViolation(
+            'REDUNDANT_OPERATION',
+            `REVISE on ${target.id} makes no actual change to statement or assumptions (reordering existing assumptions or punctuation-only edits do not count).`,
+          );
+          return;
+        }
+
+        mutatedClaimsInTurn.add(target.id);
+        latestClaimStateInTurn.set(target.id, {
+          statement: op.revisedStatement,
+          assumptions: op.revisedAssumptions,
+        });
         resolvedChallengesInTurn.add(trigger.id);
         break;
       }
@@ -502,11 +601,19 @@ export function evaluateAntiSycophancyGate(
         if (challenge.status !== 'open' || resolvedChallengesInTurn.has(challenge.id)) {
           addViolation(
             'CHALLENGE_NOT_OPEN',
-            `DEFEND references challenge ${challenge.id}, which is already ${challenge.status}.`,
+            `DEFEND references challenge ${challenge.id}, which is already ${challenge.status} or resolved in this turn.`,
+          );
+          return;
+        }
+        if (isHollowDefense(op.argument)) {
+          addViolation(
+            'REDUNDANT_OPERATION',
+            `DEFEND on ${target.id} lacks substantive rebuttal argument (too short or hollow). Provide a concrete mechanism, scope boundary, or counter-evidence.`,
           );
           return;
         }
 
+        mutatedClaimsInTurn.add(target.id);
         resolvedChallengesInTurn.add(challenge.id);
         break;
       }

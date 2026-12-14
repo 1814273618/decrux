@@ -1190,9 +1190,552 @@ describe('Anti-Sycophancy Gate', () => {
     );
     expect(mixedWithResolvedRevise.passed).toBe(false);
     expect(mixedWithResolvedRevise.violations.map((v) => v.code)).toEqual([
+      'CHALLENGE_NOT_OPEN',
       'SETTLEMENT_OP_FORBIDDEN',
       'SETTLEMENT_RESPONSE_REQUIRED',
     ]);
-    expect(mixedWithResolvedRevise.violations[1]?.safeTargetIds).toEqual(['CH2', 'CH3']);
+    expect(mixedWithResolvedRevise.violations[2]?.safeTargetIds).toEqual(['CH2', 'CH3']);
+  });
+
+  it('rejects intra-turn conflicting/duplicate challenge consumption symmetrically across DEFEND, CONCEDE, and REVISE, and tracks intra-turn REVISE state', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Shared monolith deployments couple hotfixes across unrelated modules.',
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'tradeoff',
+      argument: 'Monolith CI test times grow superlinearly as modules accumulate.',
+    });
+
+    // [DEFEND(C1, CH1), CONCEDE(C1, CH1)] must reject op #1 symmetrically just like reverse order.
+    const defendThenConcede = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Defending then conceding the same challenge.',
+        operations: [
+          {
+            op: 'DEFEND',
+            targetClaimId: 'C1',
+            targetChallengeId: 'CH1',
+            argument: 'Feature flags decouple release cutovers from monolith deploy cadence.',
+            evidence: ['Release metrics show 0 cross-module rollbacks'],
+          },
+          {
+            op: 'CONCEDE',
+            targetClaimId: 'C1',
+            falsifierChallengeId: 'CH1',
+            whatChanged: 'Coupled deploys actually falsify keeping billing inside the monolith.',
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Stripe Checkout already isolates cardholder data from monolith memory.',
+          },
+        ],
+      },
+      { round: 1, agent: 'A', ledger },
+    );
+    expect(defendThenConcede.passed).toBe(false);
+    expect(defendThenConcede.rejectedOperationIndices).toEqual([1]);
+    expect(defendThenConcede.violations.map((v) => v.code)).toEqual(['CHALLENGE_NOT_OPEN']);
+
+    // [DEFEND(C1, CH1), REVISE(C1, CH1)] must also reject op #1 with CHALLENGE_NOT_OPEN.
+    const defendThenRevise = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Defending then revising on the same challenge.',
+        operations: [
+          {
+            op: 'DEFEND',
+            targetClaimId: 'C1',
+            targetChallengeId: 'CH1',
+            argument: 'Feature flags decouple release cutovers from monolith deploy cadence.',
+            evidence: [],
+          },
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH1',
+            revisedStatement: 'Keep modular monolith with strict release flags isolating billing.',
+            revisedAssumptions: ['Feature flags isolate billing rollouts'],
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Stripe Checkout already isolates cardholder data from monolith memory.',
+          },
+        ],
+      },
+      { round: 1, agent: 'A', ledger },
+    );
+    expect(defendThenRevise.passed).toBe(false);
+    expect(defendThenRevise.rejectedOperationIndices).toEqual([1]);
+    expect(defendThenRevise.violations.map((v) => v.code)).toEqual(['CHALLENGE_NOT_OPEN']);
+
+    // [REVISE(C1, CH1, S1), REVISE(C1, CH2, S1)] must reject op #1 as REDUNDANT_OPERATION against intra-turn state S1.
+    const duplicateReviseAcrossChallenges = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Submitting two identical revisions in one turn.',
+        operations: [
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH1',
+            revisedStatement: 'Keep modular monolith with feature flags and partitioned CI tests.',
+            revisedAssumptions: ['Shared Postgres schema partitioned', 'Partitioned CI keeps deploy under 3m'],
+          },
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH2',
+            revisedStatement: 'Keep modular monolith with feature flags and partitioned CI tests.',
+            revisedAssumptions: ['Partitioned CI keeps deploy under 3m', 'Shared Postgres schema partitioned'],
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Stripe Checkout already isolates cardholder data from monolith memory.',
+          },
+        ],
+      },
+      { round: 1, agent: 'A', ledger },
+    );
+    expect(duplicateReviseAcrossChallenges.passed).toBe(false);
+    expect(duplicateReviseAcrossChallenges.rejectedOperationIndices).toEqual([1]);
+    expect(duplicateReviseAcrossChallenges.violations.map((v) => v.code)).toEqual(['REDUNDANT_OPERATION']);
+
+    // Cross-round: REVISE/CONCEDE citing an already-revised challenge is blocked, while citing a rebutted challenge is allowed.
+    ledger.applyOperation('A', 1, {
+      op: 'REVISE',
+      targetClaimId: 'C1',
+      triggerChallengeId: 'CH1',
+      revisedStatement: 'Keep modular monolith with feature flags isolating hotfixes.',
+      revisedAssumptions: ['Feature flags isolate hotfixes'],
+    });
+    ledger.applyOperation('A', 1, {
+      op: 'DEFEND',
+      targetClaimId: 'C1',
+      targetChallengeId: 'CH2',
+      argument: 'Affected-module CI filtering keeps pull request runs under four minutes.',
+      evidence: ['CI timing dashboard'],
+    });
+
+    const reviseAlreadyRevised = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Reusing already-revised CH1.',
+        operations: [
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH1',
+            revisedStatement: 'Keep modular monolith with canary flags and module owners.',
+            revisedAssumptions: ['Canary flags isolate hotfixes'],
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Stripe Checkout already isolates cardholder data from monolith memory.',
+          },
+        ],
+      },
+      { round: 2, agent: 'A', ledger },
+    );
+    expect(reviseAlreadyRevised.passed).toBe(false);
+    expect(reviseAlreadyRevised.violations.map((v) => v.code)).toEqual(['CHALLENGE_NOT_OPEN']);
+
+    const revisePreviouslyRebutted = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Revising C1 after reconsidering rebutted CH2.',
+        operations: [
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH2',
+            revisedStatement: 'Keep modular monolith with feature flags and mandatory incremental CI test sharding.',
+            revisedAssumptions: ['Feature flags isolate hotfixes', 'Incremental CI test sharding caps runtime'],
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Stripe Checkout already isolates cardholder data from monolith memory.',
+          },
+        ],
+      },
+      { round: 2, agent: 'A', ledger },
+    );
+    expect(revisePreviouslyRebutted.passed).toBe(true);
+
+    // [DEFEND(C1, CH1), CONCEDE(C1, CH2)] on different challenges targeting the same claim in one turn must be rejected.
+    const sameClaimLedger = seedLedgerWithInitialClaims();
+    sameClaimLedger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Shared monolith deployments couple hotfixes across unrelated modules.',
+    });
+    sameClaimLedger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'tradeoff',
+      argument: 'Monolith CI test times grow superlinearly as modules accumulate.',
+    });
+    const defendThenConcedeDifferentCh = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Defending CH1 while conceding C1 via CH2 in the same turn.',
+        operations: [
+          {
+            op: 'DEFEND',
+            targetClaimId: 'C1',
+            targetChallengeId: 'CH1',
+            argument: 'Feature flags decouple release cutovers from monolith deploy cadence.',
+            evidence: [],
+          },
+          {
+            op: 'CONCEDE',
+            targetClaimId: 'C1',
+            falsifierChallengeId: 'CH2',
+            whatChanged: 'Superlinear CI growth falsifies keeping all modules in one build.',
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Stripe Checkout already isolates cardholder data from monolith memory.',
+          },
+        ],
+      },
+      { round: 1, agent: 'A', ledger: sameClaimLedger },
+    );
+    expect(defendThenConcedeDifferentCh.passed).toBe(false);
+    expect(defendThenConcedeDifferentCh.rejectedOperationIndices).toEqual([1]);
+    expect(defendThenConcedeDifferentCh.violations.map((v) => v.code)).toEqual(['REDUNDANT_OPERATION']);
+  });
+
+  it('blocks intra-turn near-duplicate CHALLENGEs and punctuation/whitespace-only no-op REVISEs', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Shared monolith deployments couple hotfixes across unrelated modules.',
+    });
+
+    const nearDupTurn = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Testing intra-turn challenge similarity and punctuation no-op revision.',
+        operations: [
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'tradeoff',
+            argument: 'Independent billing service adds distributed tracing and failover paging overhead',
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'tradeoff',
+            argument: 'Independent billing service adds distributed tracing and failover paging overhead.',
+          },
+          {
+            op: 'REVISE',
+            targetClaimId: 'C1',
+            triggerChallengeId: 'CH1',
+            revisedStatement: 'Keep a modular monolith until  team exceeds 30 engineers',
+            revisedAssumptions: ['Shared Postgres schema can be partitioned by module.'],
+          },
+        ],
+      },
+      { round: 1, agent: 'A', ledger },
+    );
+
+    expect(nearDupTurn.passed).toBe(false);
+    expect(nearDupTurn.validOperationIndices).toEqual([0]);
+    expect(nearDupTurn.rejectedOperationIndices).toEqual([1, 2]);
+    expect(nearDupTurn.violations.map((v) => v.code)).toEqual([
+      'REDUNDANT_OPERATION',
+      'REDUNDANT_OPERATION',
+    ]);
+
+    // Substantive operator/sign/comparison changes in REVISE must NOT be flagged as REDUNDANT_OPERATION.
+    const operatorCases = [
+      { before: 'Dequeue latency stays < 50ms.', after: 'Dequeue latency stays > 50ms.' },
+      { before: 'Queue rate < 500 jobs/s.', after: 'Queue rate >= 500 jobs/s.' },
+      { before: 'Net margin change is +5%.', after: 'Net margin change is -5%.' },
+      { before: 'Retry flag must have count != 0.', after: 'Retry flag must have count == 0.' },
+      { before: 'Use Redis + Postgres for queue.', after: 'Use Redis / Postgres for queue.' },
+    ];
+    for (const { before, after } of operatorCases) {
+      const opLedger = new ClaimLedger();
+      opLedger.addAssert('A', 0, {
+        statement: before,
+        assumptions: ['Baseline measured under load'],
+        evidence: ['Staging benchmark'],
+        confidence: 0.8,
+      });
+      opLedger.addAssert('B', 0, {
+        statement: 'Keep managed Redis BullMQ for isolation.',
+        assumptions: ['Redis is available'],
+        evidence: [],
+        confidence: 0.8,
+      });
+      opLedger.applyOperation('B', 1, {
+        op: 'CHALLENGE',
+        targetClaimId: 'C1',
+        flawType: 'factual',
+        argument: 'Measured threshold differs under production burst load.',
+      });
+
+      const opRevise = evaluateAntiSycophancyGate(
+        {
+          stanceSummary: 'Updating threshold operator.',
+          operations: [
+            {
+              op: 'REVISE',
+              targetClaimId: 'C1',
+              triggerChallengeId: 'CH1',
+              revisedStatement: after,
+              revisedAssumptions: ['Baseline measured under load'],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'tradeoff',
+              argument: 'Managed Redis introduces async replication failover loss window.',
+            },
+          ],
+        },
+        { round: 1, agent: 'A', ledger: opLedger },
+      );
+      expect(opRevise.passed).toBe(true);
+    }
+  });
+
+  it('blocks compound English and Chinese hollow concession prefixes while allowing substantive explanations', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.applyOperation('A', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C2',
+      flawType: 'assumption',
+      argument: 'Stripe Checkout already isolates PCI card data from monolith memory.',
+    });
+
+    for (const hollow of [
+      '完全同意，确实非常有道理！',
+      '非常赞同，你说得很有道理，没问题。',
+      'Good point, that makes total sense, well said!',
+      "You're spot on, agreed!",
+      "Indeed, you're completely right, I stand corrected.",
+    ]) {
+      const res = evaluateAntiSycophancyGate(
+        {
+          stanceSummary: 'Updating stance.',
+          operations: [
+            {
+              op: 'CONCEDE',
+              targetClaimId: 'C2',
+              falsifierChallengeId: 'CH1',
+              whatChanged: hollow,
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C1',
+              flawType: 'tradeoff',
+              argument: 'Coupled deploys delay independent billing hotfixes during incidents.',
+            },
+          ],
+        },
+        { round: 1, agent: 'B', ledger },
+      );
+      expect(res.passed).toBe(false);
+      expect(res.violations.map((v) => v.code)).toEqual(['HOLLOW_CONCESSION']);
+      expect(res.blockedConcessions).toBe(1);
+    }
+
+    const substantiveWithPrefix = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Conceding C2 after evidence check.',
+        operations: [
+          {
+            op: 'CONCEDE',
+            targetClaimId: 'C2',
+            falsifierChallengeId: 'CH1',
+            whatChanged: '完全同意，Stripe Checkout 托管支付页已将卡号隔离在单体外，PCI 审计范围假设被证伪。',
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C1',
+            flawType: 'tradeoff',
+            argument: 'Coupled deploys delay independent billing hotfixes during incidents.',
+          },
+        ],
+      },
+      { round: 1, agent: 'B', ledger },
+    );
+    expect(substantiveWithPrefix.passed).toBe(true);
+  });
+
+  it('deduplicates mixed CJK/ASCII statements and challenges regardless of spacing around English terms', () => {
+    const ledger = new ClaimLedger();
+    ledger.addAssert('A', 0, {
+      statement: '用Redis做任务队列并开启持久化可以避免主库写放大。',
+      assumptions: ['Redis 开启 AOF everysec'],
+      evidence: ['压测指标显示写放大下降'],
+      confidence: 0.8,
+    });
+    ledger.addAssert('B', 0, {
+      statement: '用PostgreSQL的SKIP LOCKED替代Redis可以减少一个中间件。',
+      assumptions: ['日均任务量低于300万'],
+      evidence: [],
+      confidence: 0.78,
+    });
+    ledger.applyOperation('A', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C2',
+      flawType: 'edge_case',
+      argument: 'JWT+JWKS撤销延迟会影响SCIM实时下线要求。',
+    });
+
+    const evalResult = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Testing mixed CJK/ASCII spacing deduplication.',
+        operations: [
+          {
+            op: 'ASSERT',
+            statement: '用 Redis 做任务队列并开启持久化可以避免主库写放大。',
+            assumptions: ['Redis 开启 AOF everysec'],
+            evidence: [],
+            confidence: 0.8,
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'edge_case',
+            argument: 'JWT + JWKS 撤销延迟会影响 SCIM 实时下线要求。',
+          },
+        ],
+      },
+      { round: 2, agent: 'A', ledger },
+    );
+
+    expect(evalResult.passed).toBe(false);
+    expect(evalResult.rejectedOperationIndices).toEqual([0, 1]);
+    expect(evalResult.violations.map((v) => v.code)).toEqual([
+      'REDUNDANT_OPERATION',
+      'REDUNDANT_OPERATION',
+    ]);
+  });
+
+  it('rejects hollow or low-substance DEFEND arguments', () => {
+    const ledger = seedLedgerWithInitialClaims();
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Shared monolith deployments couple hotfixes across unrelated modules.',
+    });
+
+    for (const weakDefense of [
+      'I disagree.',
+      "I completely disagree with you, that's wrong.",
+      "Good point, I completely disagree with you, that's wrong.",
+      'I disagree, good point, I completely agree.',
+      'No, wrong.',
+      '不同意，你说错了。',
+      '好观点，完全不同意，不对。',
+      '有道理，但我完全不同意你的观点，你说错了。',
+      'Good point, agreed!',
+    ]) {
+      const res = evaluateAntiSycophancyGate(
+        {
+          stanceSummary: 'Defending C1.',
+          operations: [
+            {
+              op: 'DEFEND',
+              targetClaimId: 'C1',
+              targetChallengeId: 'CH1',
+              argument: weakDefense,
+              evidence: [],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'assumption',
+              argument: 'Stripe Checkout already isolates PCI card data from monolith memory.',
+            },
+          ],
+        },
+        { round: 1, agent: 'A', ledger },
+      );
+
+      expect(res.passed).toBe(false);
+      expect(res.rejectedOperationIndices).toEqual([0]);
+      expect(res.violations.map((v) => v.code)).toEqual(['REDUNDANT_OPERATION']);
+    }
+
+    const substantiveDefense = evaluateAntiSycophancyGate(
+      {
+        stanceSummary: 'Defending C1 with concrete rollout isolation evidence.',
+        operations: [
+          {
+            op: 'DEFEND',
+            targetClaimId: 'C1',
+            targetChallengeId: 'CH1',
+            argument: '不同意，灰度开关与独立部署流水线已将计费热修发布隔离在单模块内。',
+            evidence: ['最近 3 个月计费热修回滚 0 次影响其他模块'],
+          },
+          {
+            op: 'CHALLENGE',
+            targetClaimId: 'C2',
+            flawType: 'assumption',
+            argument: 'Stripe Checkout already isolates PCI card data from monolith memory.',
+          },
+        ],
+      },
+      { round: 1, agent: 'A', ledger },
+    );
+    expect(substantiveDefense.passed).toBe(true);
+
+    // Legitimate technical statements starting with No/True/Yes/False/Wrong/不对/接受/反对/确实 must NOT be false-positived.
+    for (const legitText of [
+      'Nodes stay isolated.',
+      'No WAL write occurs.',
+      'False sharing hurts CPU.',
+      'TrueNAS ZFS snapshots.',
+      'Yesterday log failed.',
+      '不对等分片会倾斜',
+      '接受队列会溢出',
+      '反对派指出锁冲突',
+    ]) {
+      const defendRes = evaluateAntiSycophancyGate(
+        {
+          stanceSummary: 'Technical defense.',
+          operations: [
+            {
+              op: 'DEFEND',
+              targetClaimId: 'C1',
+              targetChallengeId: 'CH1',
+              argument: legitText,
+              evidence: [],
+            },
+            {
+              op: 'CHALLENGE',
+              targetClaimId: 'C2',
+              flawType: 'assumption',
+              argument: legitText,
+            },
+          ],
+        },
+        { round: 1, agent: 'A', ledger },
+      );
+      expect(defendRes.passed).toBe(true);
+    }
   });
 });

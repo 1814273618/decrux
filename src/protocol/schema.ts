@@ -199,6 +199,7 @@ export type AppliedOperationRecord =
       round: number;
       claimId: string;
       statement: string;
+      evidence?: string[];
       confidence: number;
       verified: boolean;
       tags: string[];
