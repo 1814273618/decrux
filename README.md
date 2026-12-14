@@ -1,6 +1,7 @@
 # decrux
 
 [![CI](https://github.com/1814273618/decrux/actions/workflows/ci.yml/badge.svg)](https://github.com/1814273618/decrux/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/decrux.svg)](https://www.npmjs.com/package/decrux)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](./package.json)
 
@@ -41,27 +42,50 @@ npm run view -- ./examples --port 4173
 
 ## Quick Start
 
+### Install from npm
+
 ```bash
-npm install
-npm run build
-cp .env.example .env
-# Fill DECRUX_BASE_URL, DECRUX_API_KEY, and DECRUX_MODEL in .env
+npm install decrux
+# or globally for direct `decrux` / `decrux-mcp` commands:
+npm install -g decrux
+```
+
+Configure your OpenAI-compatible provider via environment variables or a local `.env` file (see [`.env.example`](./.env.example)):
+
+```bash
+export DECRUX_BASE_URL="https://api.deepseek.com/v1"
+export DECRUX_API_KEY="your_api_key_here"
+export DECRUX_MODEL="deepseek-chat"
 
 # 1. Run a full adversarial deliberation (with settlement + compact ledger)
-node dist/cli/index.js run "Should we migrate our job queue from Redis BullMQ to Postgres SKIP LOCKED?" \
+npx decrux run "Should we migrate our job queue from Redis BullMQ to Postgres SKIP LOCKED?" \
   --preset arch-review \
   --position-a "Migrate to Postgres SKIP LOCKED to reduce middleware count" \
   --position-b "Keep managed Redis BullMQ to avoid DB write amplification and shared blast radius" \
   --out ./out/pg-queue
 
 # 2. Fast interactive mode (2 rounds, settlement, compact ledger)
-node dist/cli/index.js run "Should AI PR review be a blocking CI gate?" --fast --out ./out/fast-check
+npx decrux run "Should AI PR review be a blocking CI gate?" --fast --out ./out/fast-check
 
 # 3. Launch the offline Local Web Viewer (live SSE reload, Rendered Markdown, Revision Diffs, SVG Graph)
-node dist/cli/index.js view ./out --port 4173
+npx decrux view ./out --port 4173
 
-# 4. Run Naive vs decrux comparison or multi-preset Eval Suite
-node dist/cli/index.js compare "Should we split our monolith at 15 engineers?" --out ./out/compare
+# 4. Run Naive vs decrux comparison
+npx decrux compare "Should we split our monolith at 15 engineers?" --out ./out/compare
+```
+
+### Build from Source
+
+```bash
+git clone https://github.com/1814273618/decrux.git
+cd decrux
+npm ci
+npm run build
+cp .env.example .env
+# Fill DECRUX_BASE_URL, DECRUX_API_KEY, and DECRUX_MODEL in .env
+
+# Run CLI or multi-preset Eval Suite directly from source checkout
+node dist/cli/index.js run "Should AI PR review be a blocking CI gate?" --fast --out ./out/fast-check
 npm run eval -- --limit 3 --out ./out/eval
 ```
 

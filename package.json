@@ -1,6 +1,6 @@
 {
   "name": "decrux",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Adversarial AI Deliberation Engine — protocol-level anti-sycophancy, MCP Server, Trace Viewer & Git-ready decision artifacts",
   "type": "module",
   "license": "MIT",

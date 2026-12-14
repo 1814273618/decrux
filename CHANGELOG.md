@@ -7,11 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-14
+
+First npm-published release of **decrux**, hardening protocol state machines, lexical anti-sycophancy checks, trace replay fidelity, cross-platform CLI execution, and npm packaging.
+
 ### Added
-- CI status, MIT license, and Node.js version badges in `README.md`, plus zero-API-key offline `examples/` quick-start instructions.
-- `CHANGELOG.md` and `SECURITY.md` documenting project history and security boundaries.
+- CI status, npm version, MIT license, and Node.js version badges in `README.md`, plus npm installation and zero-API-key offline `examples/` quick-start instructions.
+- `CHANGELOG.md`, `SECURITY.md`, GitHub YAML issue forms (`.github/ISSUE_TEMPLATE/`), and `.github/PULL_REQUEST_TEMPLATE.md`.
 - Real unmodified deliberation artifacts in `examples/` (`compare-graphql-vs-rest`, `hetero-redteam-gate`, `fast-settlement-ci-gate`) and `examples/README.md`.
-- GitHub YAML issue forms (`.github/ISSUE_TEMPLATE/`) and pull request template (`.github/PULL_REQUEST_TEMPLATE.md`).
+- Protocol invariant and regression test suites (`tests/convergence.test.ts`, `tests/schema.test.ts`, `tests/cli.test.ts`, plus expanded coverage across `gate`, `ledger`, `engine`, `compiler`, and `viewer`; 12 suites, 118 offline tests).
+- `prepublishOnly` build/test guard in `package.json`, `CHANGELOG.md` in package `files`, and a CI `CLI & Package Smoke Check` verifying `dist/cli/index.js` and `dist/mcp/bin.js` in the packed tarball (#5).
+
+### Fixed
+- **Convergence & Closing Settlement state machine (#3)**:
+  - Prevented zero-challenge retry exhaustion from stopping early with `ALL_CHALLENGES_RESOLVED` or returning `CONVERGED`.
+  - Blocked late-round unvetted `ASSERT` operations from bypassing cross-examination via premature `ALL_CHALLENGES_RESOLVED`.
+  - Counted applied `CONCEDE` / `REVISE` / `DEFEND` progress (`resolvedOpsInRound`) so active challenge-resolution rounds no longer trip `STAGNATION` or skip Phase 1B Settlement.
+  - Enforced `SETTLEMENT_RESPONSE_REQUIRED` with targetable open challenge IDs (`safeTargetIds`) during Phase 1B Settlement while respecting sibling challenge closure on `CONCEDE`.
+- **Gate, `ClaimLedger`, and Trace Replay synchronization (#4)**:
+  - Made intra-turn challenge consumption and same-claim mutation guards symmetric across `DEFEND`, `REVISE`, and `CONCEDE`; added direct challenge-status guards on `ClaimLedger.applyDefend` / `applyRevise` / `applyConcede`.
+  - Synchronized cross-round `rebutted -> revised` and `rebutted -> conceded` challenge status transitions across `ClaimLedger`, telemetry, and `buildReplayTimeline`.
+  - Upgraded intra-turn `CHALLENGE` deduplication to Jaccard `>= 0.75`, tracked multi-`REVISE` state within a turn, and introduced operator-preserving `normalizeForRevisionDiff`.
+  - Hardened English/Chinese compound hollow concession & defense filtering with word/delimiter boundaries and fixed mixed CJK/ASCII tokenization in `tokenizeNormalized`.
+  - Preserved Phase 0 initial evidence in `buildReplayTimeline` Step 0 across both new traces (optional `evidence` on `ASSERT` records) and legacy `v0.1.0` traces.
+- **Cross-platform CLI, single version source & config hygiene (#5)**:
+  - Replaced POSIX suffix CLI entrypoint detection with `fs.realpathSync` + cross-platform `fileURLToPath` + Windows drive/UNC/`\\?\` normalization.
+  - Switched `--fast` flag precedence to Commander `getOptionValueSource`, honoring explicit `--no-settlement`, `--no-compact`, `--max-rounds 3`, and `--max-rounds=3` while tightening integer flag validation.
+  - Centralized runtime version lookup in `src/version.ts` (`PACKAGE_VERSION`) and updated `decision.md` headers to distinguish engine version from `trace schema v0.1.0`.
+  - Preserved explicit `compactLedger: false` and `settlementPhase: false` in `trace.config`, trimmed whitespace-only `positionA`/`positionB`, validated finite numeric bounds with `RangeError`, and persisted optional `unaddressedCruxNote` on `TurnAttemptTrace`.
 
 ## [0.2.0] - 2026-12-09
 
