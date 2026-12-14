@@ -139,4 +139,237 @@ describe('ClaimLedger', () => {
     expect(compactView).toContain('Live claim that must remain visible in full.');
     expect(compactView.length).toBeLessThan(fullView.length);
   });
+
+  it('promotes [UNVERIFIED] claim on real DEFEND evidence, ignores blank evidence, and deduplicates CJK/English trailing punctuation', () => {
+    const ledger = new ClaimLedger();
+    ledger.addAssert('A', 0, {
+      statement: 'Postgres SKIP LOCKED handles peak 200 jobs/s without core p99 regression.',
+      assumptions: ['Dedicated queue table with aggressive autovacuum'],
+      evidence: [],
+      confidence: 0.72,
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'factual',
+      argument: 'Dead tuples accumulate rapidly without benchmark proof.',
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Monthly peak bursts double write amplification.',
+    });
+
+    // Blank-only evidence must keep UNVERIFIED status and omit resolution.evidence.
+    ledger.applyOperation('A', 1, {
+      op: 'DEFEND',
+      targetClaimId: 'C1',
+      targetChallengeId: 'CH1',
+      argument: 'Autovacuum cost limit is raised specifically on the queue table.',
+      evidence: ['   ', ''],
+    });
+    const afterBlankDefend = ledger.getClaim('C1')!;
+    expect(afterBlankDefend.verified).toBe(false);
+    expect(afterBlankDefend.tags).toEqual(['UNVERIFIED']);
+    expect(afterBlankDefend.evidence).toEqual([]);
+    expect(ledger.getChallenge('CH1')?.status).toBe('rebutted');
+    expect(ledger.getChallenge('CH1')?.resolution?.evidence).toBeUndefined();
+
+    // Real evidence promotes verified=true, removes UNVERIFIED tag, and deduplicates normalized items.
+    ledger.applyOperation('A', 2, {
+      op: 'DEFEND',
+      targetClaimId: 'C1',
+      targetChallengeId: 'CH2',
+      argument: 'Four-week shadow benchmark verified stable p99 latency under 2x burst.',
+      evidence: ['Bench 120 TPS。', 'bench 120 tps; ', 'PG 16 MVCC docs', 'PG 16 MVCC docs,'],
+    });
+    const afterEvidenceDefend = ledger.getClaim('C1')!;
+    expect(afterEvidenceDefend.verified).toBe(true);
+    expect(afterEvidenceDefend.tags).toEqual([]);
+    expect(afterEvidenceDefend.evidence).toEqual(['Bench 120 TPS。', 'PG 16 MVCC docs']);
+    expect(ledger.getChallenge('CH2')?.status).toBe('rebutted');
+    expect(ledger.getChallenge('CH2')?.resolution?.evidence).toHaveLength(4);
+  });
+
+  it('closes all remaining open challenges on CONCEDE without altering prior resolved challenges', () => {
+    const ledger = new ClaimLedger();
+    ledger.addAssert('A', 0, {
+      statement: 'Migrate all jobs to Postgres SKIP LOCKED immediately.',
+      assumptions: ['Zero delayed jobs'],
+      evidence: [],
+      confidence: 0.7,
+    });
+    ledger.applyOperation('B', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'assumption',
+      argument: 'Billing jobs rely on delayed retries.',
+    });
+    ledger.applyOperation('A', 1, {
+      op: 'REVISE',
+      targetClaimId: 'C1',
+      triggerChallengeId: 'CH1',
+      revisedStatement: 'Migrate non-delayed jobs to Postgres SKIP LOCKED.',
+      revisedAssumptions: ['Only simple fire-and-forget jobs migrate'],
+    });
+    ledger.applyOperation('B', 2, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'tradeoff',
+      argument: 'Running two queue stacks doubles on-call runbooks.',
+    });
+    ledger.applyOperation('B', 2, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C1',
+      flawType: 'edge_case',
+      argument: 'Shared primary DB blast radius still impacts core writes.',
+    });
+
+    ledger.applyOperation('A', 2, {
+      op: 'CONCEDE',
+      targetClaimId: 'C1',
+      falsifierChallengeId: 'CH2',
+      whatChanged: 'Dual-stack on-call overhead outweighs removing Redis for a subset of jobs.',
+    });
+
+    expect(ledger.getClaim('C1')?.status).toBe('conceded');
+    expect(ledger.getClaim('C1')?.concession?.falsifierChallengeId).toBe('CH2');
+    expect(ledger.getChallenge('CH1')?.status).toBe('revised');
+    expect(ledger.getChallenge('CH1')?.resolution?.action).toBe('REVISE');
+    expect(ledger.getChallenge('CH2')?.status).toBe('conceded');
+    expect(ledger.getChallenge('CH3')?.status).toBe('conceded');
+    expect(ledger.getOpenChallenges()).toHaveLength(0);
+  });
+
+  it('enforces ownership, existence, and conceded-claim throw guards on direct ledger mutations', () => {
+    const ledger = new ClaimLedger();
+    ledger.addAssert('A', 0, {
+      statement: 'Keep modular monolith with strict package boundaries.',
+      assumptions: ['Team size under 25'],
+      evidence: ['CI checks import boundaries'],
+      confidence: 0.85,
+    });
+    ledger.addAssert('B', 0, {
+      statement: 'Split auth into its own microservice now.',
+      assumptions: ['Auth scaling dominates CPU'],
+      evidence: [],
+      confidence: 0.7,
+    });
+    ledger.applyOperation('A', 1, {
+      op: 'CHALLENGE',
+      targetClaimId: 'C2',
+      flawType: 'factual',
+      argument: 'Profiling shows auth is under 4% of CPU.',
+    });
+
+    // Unknown references
+    expect(() =>
+      ledger.applyOperation('B', 1, {
+        op: 'CHALLENGE',
+        targetClaimId: 'C999',
+        flawType: 'factual',
+        argument: 'Unknown claim target.',
+      }),
+    ).toThrow(/unknown claim/i);
+
+    // Ownership violations
+    expect(() =>
+      ledger.applyOperation('A', 1, {
+        op: 'CHALLENGE',
+        targetClaimId: 'C1',
+        flawType: 'logical',
+        argument: 'Cannot challenge own claim.',
+      }),
+    ).toThrow(/cannot CHALLENGE own claim/i);
+    expect(() =>
+      ledger.applyOperation('A', 1, {
+        op: 'CONCEDE',
+        targetClaimId: 'C2',
+        falsifierChallengeId: 'CH1',
+        whatChanged: 'Cannot concede opponent claim.',
+      }),
+    ).toThrow(/cannot CONCEDE opponent claim/i);
+    expect(() =>
+      ledger.applyOperation('A', 1, {
+        op: 'REVISE',
+        targetClaimId: 'C2',
+        triggerChallengeId: 'CH1',
+        revisedStatement: 'Cannot revise opponent claim.',
+        revisedAssumptions: [],
+      }),
+    ).toThrow(/cannot REVISE opponent claim/i);
+    expect(() =>
+      ledger.applyOperation('A', 1, {
+        op: 'DEFEND',
+        targetClaimId: 'C2',
+        targetChallengeId: 'CH1',
+        argument: 'Cannot defend opponent claim.',
+        evidence: [],
+      }),
+    ).toThrow(/cannot DEFEND opponent claim/i);
+
+    // Concede C2 then verify all further operations on dead claim throw
+    ledger.applyOperation('B', 1, {
+      op: 'CONCEDE',
+      targetClaimId: 'C2',
+      falsifierChallengeId: 'CH1',
+      whatChanged: 'Auth CPU share of 4% falsifies scaling bottleneck premise.',
+    });
+
+    expect(() =>
+      ledger.applyOperation('A', 2, {
+        op: 'CHALLENGE',
+        targetClaimId: 'C2',
+        flawType: 'logical',
+        argument: 'Cannot challenge dead claim.',
+      }),
+    ).toThrow(/already conceded/i);
+    expect(() =>
+      ledger.applyOperation('B', 2, {
+        op: 'CONCEDE',
+        targetClaimId: 'C2',
+        falsifierChallengeId: 'CH1',
+        whatChanged: 'Duplicate concede.',
+      }),
+    ).toThrow(/already conceded/i);
+    expect(() =>
+      ledger.applyOperation('B', 2, {
+        op: 'REVISE',
+        targetClaimId: 'C2',
+        triggerChallengeId: 'CH1',
+        revisedStatement: 'Cannot revise dead claim.',
+        revisedAssumptions: [],
+      }),
+    ).toThrow(/already conceded/i);
+    expect(() =>
+      ledger.applyOperation('B', 2, {
+        op: 'DEFEND',
+        targetClaimId: 'C2',
+        targetChallengeId: 'CH1',
+        argument: 'Cannot defend dead claim.',
+        evidence: [],
+      }),
+    ).toThrow(/already conceded/i);
+  });
+
+  it('returns deep-cloned snapshots isolated from caller mutations', () => {
+    const ledger = new ClaimLedger();
+    ledger.addAssert('A', 0, {
+      statement: 'Original immutable statement.',
+      assumptions: ['Original assumption'],
+      evidence: [],
+      confidence: 0.8,
+    });
+
+    const snap = ledger.snapshot();
+    snap.claims[0]!.statement = 'MUTATED_BY_CALLER';
+    snap.claims[0]!.assumptions.push('INJECTED_ASSUMPTION');
+    snap.claims[0]!.tags.push('MUTATED_TAG');
+
+    const fresh = ledger.getClaim('C1')!;
+    expect(fresh.statement).toBe('Original immutable statement.');
+    expect(fresh.assumptions).toEqual(['Original assumption']);
+    expect(fresh.tags).toEqual(['UNVERIFIED']);
+  });
 });
